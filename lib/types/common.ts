@@ -41,6 +41,19 @@ export interface Contact {
   phone: string
 }
 
+/**
+ * A picture someone attached. `path` is the file in Firebase Storage, so it can
+ * be deleted again; it is empty for pictures that live elsewhere (seed data).
+ */
+export interface Photo {
+  url: string
+  path: string
+}
+
+/** Per list of photos. firestore.rules and storage.rules enforce the same numbers. */
+export const MAX_PHOTOS = 8
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
+
 /** Fields every document carries. */
 export interface DocumentMeta {
   createdAt: Timestamp

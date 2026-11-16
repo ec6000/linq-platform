@@ -35,6 +35,9 @@ service cloud.firestore {
     function cents(value) { return value is int && value >= 0 && value <= 100000000; }
     function price(value) { return cents(value) && value > 0; }
     function text(value, max) { return value is string && value.size() <= max; }
+    // MAX_PHOTOS in lib/types/common.ts.
+    function photoList(value) { return value is list && value.size() <= 8; }
+    function optionalPhotos() { return !('photos' in data()) || photoList(data().photos); }
 
     // ── users ────────────────────────────────────────────────────────────────
     // A profile is private. What the other side of a job needs (name, e-mail,
@@ -85,9 +88,9 @@ service cloud.firestore {
       // Once someone has named a price for it, the description stays as it was.
       function edits() {
         return data().status == 'open' && order().offerCount == 0 && price(data().budgetInCent)
-          && text(data().title, 120) && text(data().description, 4000)
+          && text(data().title, 120) && text(data().description, 4000) && optionalPhotos()
           && onlyChanges(['title', 'description', 'budgetInCent', 'place', 'timeWindow', 'categoryId',
-                          'categoryName', 'subcategoryId', 'subcategoryName', 'updatedAt']);
+                          'categoryName', 'subcategoryId', 'subcategoryName', 'photos', 'updatedAt']);
       }
 
       function cancels() {
@@ -135,7 +138,7 @@ service cloud.firestore {
                     && data().status == 'open'
                     && data().offerCount == 0
                     && price(data().budgetInCent)
-                    && text(data().title, 120) && text(data().description, 4000)
+                    && text(data().title, 120) && text(data().description, 4000) && optionalPhotos()
                     && !('jobId' in data()) && !('assignedProviderId' in data());
 
       allow update: if signedIn() && (
@@ -272,18 +275,32 @@ service cloud.firestore {
 
       allow read: if signedIn() && (job().customerId == uid() || job().providerId == uid());
 
+      // The provider drives the job; the customer may only call it off before it starts.
+      function changesStatus() {
+        return onlyChanges(['status', 'startedAt', 'completedAt', 'cancelledAt', 'updatedAt'])
+          && step(job().status, data().status)
+          && (job().providerId == uid()
+              || (job().customerId == uid() && job().status == 'scheduled' && data().status == 'cancelled'));
+      }
+
+      // First the customer shows what needs doing, then the provider shows what was done.
+      // The same table as canEditJobPhotos() in lib/utils/jobStatus.ts.
+      function changesPhotos() {
+        return (job().customerId == uid() && job().status == 'scheduled'
+                && onlyChanges(['photos', 'updatedAt']) && photoList(data().photos))
+          || (job().providerId == uid() && job().status in ['inProgress', 'completed']
+                && onlyChanges(['resultPhotos', 'updatedAt']) && photoList(data().resultPhotos));
+      }
+
       allow create: if signedIn()
                     && data().status == 'scheduled'
                     && data().customerId != data().providerId
                     && price(data().priceInCent)
+                    && optionalPhotos()
+                    && !('resultPhotos' in data())
                     && (fromOrder() || fromBooking());
 
-      // The provider drives the job; the customer may only call it off before it starts.
-      allow update: if signedIn()
-                    && onlyChanges(['status', 'startedAt', 'completedAt', 'cancelledAt', 'updatedAt'])
-                    && step(job().status, data().status)
-                    && (job().providerId == uid()
-                        || (job().customerId == uid() && job().status == 'scheduled' && data().status == 'cancelled'));
+      allow update: if signedIn() && (changesStatus() || changesPhotos());
 
       allow delete: if false;
     }

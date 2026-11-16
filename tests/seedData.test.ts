@@ -28,6 +28,18 @@ test("both flows produce jobs, so neither path is left untested", () => {
   assert.ok(sources.includes("booking"), "kein Job aus einer Buchung")
 })
 
+test("photos appear on both sides of a job, so the gallery and the result section both render", () => {
+  const dataset = buildDataset()
+  const count = (value: unknown) => (Array.isArray(value) ? value.length : 0)
+  assert.ok(dataset.orders.some((order) => count(order.data.photos) > 0), "kein Auftrag mit Fotos")
+  assert.ok(dataset.jobs.some((job) => count(job.data.photos) > 0), "kein Job mit Kundenfotos")
+  assert.ok(dataset.jobs.some((job) => count(job.data.resultPhotos) > 0), "kein Job mit Ergebnisfotos")
+  assert.ok(
+    dataset.orders.every((order) => !("imageUrls" in order.data)),
+    "imageUrls ist durch photos ersetzt",
+  )
+})
+
 test("document IDs are unique within every collection", () => {
   const dataset = buildDataset()
   for (const [name, documents] of Object.entries(dataset)) {

@@ -1,0 +1,57 @@
+rules_version = '2';
+
+// LiNQ Storage Security Rules
+//
+// Two places hold pictures:
+//   orders/{customerId}/{orderId}/…   what a customer attaches to an order
+//   jobs/{jobId}/customer|result/…    what each side adds to an agreed job
+//
+// Job files are checked against the job document itself, so the table here is
+// the same as in firestore.rules and lib/utils/jobStatus.ts.
+//
+// Deploy with: firebase deploy --only storage
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+
+    // MAX_PHOTO_BYTES in lib/types/common.ts. The app re-encodes to JPEG before upload.
+    function isPhoto() {
+      return request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    function job(jobId) {
+      return firestore.get(/databases/(default)/documents/jobs/$(jobId)).data;
+    }
+    function onJob(jobId) { return uid() == job(jobId).customerId || uid() == job(jobId).providerId; }
+
+    // Order photos: every provider browsing the board may see them, only the customer writes.
+    match /orders/{customerId}/{orderId}/{fileName} {
+      allow read: if signedIn();
+      allow create: if signedIn() && uid() == customerId && isPhoto();
+      allow delete: if signedIn() && uid() == customerId;
+    }
+
+    // The customer's job photos: added while the job is scheduled.
+    match /jobs/{jobId}/customer/{fileName} {
+      allow read: if signedIn() && onJob(jobId);
+      allow create: if signedIn() && uid() == job(jobId).customerId
+                    && job(jobId).status == 'scheduled' && isPhoto();
+      allow delete: if signedIn() && uid() == job(jobId).customerId;
+    }
+
+    // The provider's result photos: once work has started, and after it is done.
+    match /jobs/{jobId}/result/{fileName} {
+      allow read: if signedIn() && onJob(jobId);
+      allow create: if signedIn() && uid() == job(jobId).providerId
+                    && job(jobId).status in ['inProgress', 'completed'] && isPhoto();
+      allow delete: if signedIn() && uid() == job(jobId).providerId;
+    }
+
+    match /{everythingElse=**} {
+      allow read, write: if false;
+    }
+  }
+}

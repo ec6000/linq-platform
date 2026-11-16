@@ -9,7 +9,7 @@ import {
   withoutUndefined,
 } from "../lib/utils/validation"
 import { haversineDistanceInKm } from "../lib/utils/geo"
-import { canChangeJobStatus, getNextJobStatus, isTerminalJobStatus } from "../lib/utils/jobStatus"
+import { canChangeJobStatus, canEditJobPhotos, getNextJobStatus, isTerminalJobStatus } from "../lib/utils/jobStatus"
 import { JobStatus } from "../lib/types/job"
 import { hasExpired } from "../lib/types/order"
 import { PricingType } from "../lib/types/common"
@@ -75,6 +75,25 @@ test("completed and cancelled jobs are terminal, repeated or backwards writes fa
   }
   assert.equal(canChangeJobStatus(JobStatus.scheduled, JobStatus.cancelled), true)
   assert.equal(canChangeJobStatus(JobStatus.inProgress, JobStatus.cancelled), true)
+})
+
+test("the customer's photos close when work starts, the provider's result photos open then", () => {
+  const job = (status: JobStatus) => ({ status, customerId: "kim", providerId: "anna" })
+  const table: Array<[JobStatus, boolean, boolean]> = [
+    // status,              customer photos, provider results
+    [JobStatus.scheduled, true, false],
+    [JobStatus.inProgress, false, true],
+    [JobStatus.completed, false, true],
+    [JobStatus.cancelled, false, false],
+  ]
+  for (const [status, customer, provider] of table) {
+    assert.equal(canEditJobPhotos(job(status), "kim", "photos"), customer, `Kunde, ${status}`)
+    assert.equal(canEditJobPhotos(job(status), "anna", "resultPhotos"), provider, `Anbieter, ${status}`)
+    // Never the other side's list.
+    assert.equal(canEditJobPhotos(job(status), "anna", "photos"), false)
+    assert.equal(canEditJobPhotos(job(status), "kim", "resultPhotos"), false)
+    assert.equal(canEditJobPhotos(job(status), "lea", "photos"), false)
+  }
 })
 
 test("prices render with the suffix their pricing type implies", () => {

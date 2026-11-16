@@ -5,9 +5,9 @@ import { LayoutGrid, Map as MapIcon, MapPin, Search, SlidersHorizontal } from "l
 import { haversineDistanceInKm } from "@/lib/utils/geo"
 import { useOpenOrders } from "@/lib/hooks/useOrders"
 import { useCategories } from "@/lib/hooks/useCategories"
-import { useGoogleMaps } from "@/lib/hooks/useGoogleMaps"
 import type { LocationSuggestion } from "@/lib/hooks/useLocationSuggestions"
-import { DetailPanel, MapView, type RankedOrder } from "@/components/find-jobs/OrderMap"
+import { DetailPanel, type RankedOrder } from "@/components/find-jobs/OrderMap"
+import PinMap, { type MapPin as Pin } from "@/components/map/PinMap"
 import OrderCard from "@/components/find-jobs/OrderCard"
 import LocationField from "@/components/LocationField"
 import ListState from "@/components/ListState"
@@ -34,7 +34,6 @@ export default function FindOrders() {
   )
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pageCount, setPageCount] = useState(1)
-  const { ready: mapsReady, error: mapsError } = useGoogleMaps(view === "map")
   const listRef = useRef<HTMLDivElement>(null)
 
   const results = useMemo<RankedOrder[]>(() => {
@@ -53,6 +52,16 @@ export default function FindOrders() {
       })
     return place ? ranked.sort((a, b) => a.distanceKm! - b.distanceKm!) : ranked
   }, [categoryId, orders, place, query, radiusKm])
+
+  const pins = useMemo<Pin[]>(
+    () => results.map((order) => ({ id: order.id, lat: order.place.geo.latitude, lng: order.place.geo.longitude, title: order.title })),
+    [results],
+  )
+  const origin = useMemo(() => (place ? { lat: place.lat, lng: place.lon } : null), [place])
+  const circles = useMemo(
+    () => (origin ? [{ id: "radius", ...origin, radiusM: radiusKm * 1000 }] : []),
+    [origin, radiusKm],
+  )
 
   const selected = results.find((order) => order.id === selectedId) ?? null
   const visible = results.slice(0, pageCount * PAGE_SIZE)
@@ -203,12 +212,19 @@ export default function FindOrders() {
       {view === "map" && (
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div className="job-map relative">
-            {mapsReady && !loading ? (
-              <MapView orders={results} selectedOrder={selected} onOrderSelect={select} />
-            ) : (
+            {loading || error ? (
               <div className="flex h-full items-center justify-center bg-muted px-6 text-center">
-                <p className="text-[13px] text-text/40">{error ?? mapsError ?? "Karte wird geladen…"}</p>
+                <p className="text-[13px] text-text/40">{error ?? "Aufträge werden geladen…"}</p>
               </div>
+            ) : (
+              <PinMap
+                pins={pins}
+                selectedId={selectedId}
+                onSelect={(id) => select(results.find((order) => order.id === id) ?? null)}
+                origin={origin}
+                circles={circles}
+                className="h-full"
+              />
             )}
           </div>
 

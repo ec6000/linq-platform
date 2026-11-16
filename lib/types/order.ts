@@ -1,5 +1,5 @@
 import type { Timestamp } from "firebase/firestore"
-import type { DocumentMeta, Place } from "./common"
+import type { DocumentMeta, Photo, Place } from "./common"
 
 /**
  * What a customer publishes. Flow B starts here: providers bid on it.
@@ -35,7 +35,8 @@ export interface Order extends DocumentMeta {
   subcategoryId?: string
   subcategoryName?: string
 
-  imageUrls?: string[]
+  /** What the customer attached. Copied into the job once an offer is accepted. */
+  photos?: Photo[]
 
   /** Live count of open offers, kept in sync so lists need no subcollection read. */
   offerCount: number

@@ -1,8 +1,7 @@
 "use client"
 
-import Image from "next/image"
 import Link from "next/link"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useParams } from "next/navigation"
 import { ArrowLeft, CalendarDays, CircleDollarSign, MapPin, UserRound } from "lucide-react"
 import OfferModal from "@/components/find-jobs/OfferModal"
@@ -14,6 +13,11 @@ import { OfferStatus } from "@/lib/types/offer"
 import StatusPill, { statusLabel } from "@/components/StatusPill"
 import { formatEuro, formatTimeRange } from "@/lib/utils/format"
 import { parseDocumentId } from "@/lib/utils/validation"
+import PhotoGallery from "@/components/photos/PhotoGallery"
+import PinMap from "@/components/map/PinMap"
+
+/** Public coordinates are rounded to two decimals, about a kilometre either way. */
+const AREA_RADIUS_M = 900
 
 function BackLink() {
   return (
@@ -37,6 +41,14 @@ export default function DetailedOrderPage() {
 
   const [modalOpen, setModalOpen] = useState(false)
   const [withdrawConfirmOpen, setWithdrawConfirmOpen] = useState(false)
+
+  const area = useMemo(
+    () =>
+      order
+        ? [{ id: order.id, lat: order.place.geo.latitude, lng: order.place.geo.longitude, radiusM: AREA_RADIUS_M }]
+        : [],
+    [order],
+  )
 
   if (loading) {
     return (
@@ -149,29 +161,30 @@ export default function DetailedOrderPage() {
           </p>
         </div>
 
-        {order.imageUrls && order.imageUrls.length > 0 && (
+        {order.photos && order.photos.length > 0 && (
           <div className="mt-9">
             <h2 className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-text/40">
-              Bilder
+              Fotos
             </h2>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {order.imageUrls?.map((url) => (
-                <div
-                  key={url}
-                  className="relative h-44 w-full overflow-hidden rounded-md border border-secondary bg-muted"
-                >
-                  <Image
-                    src={url}
-                    alt={`Bild zu ${order.title}`}
-                    fill
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                    className="object-cover"
-                  />
-                </div>
-              ))}
+            <div className="mt-3">
+              <PhotoGallery photos={order.photos} label={`Fotos zu ${order.title}`} />
             </div>
           </div>
         )}
+
+        <div className="mt-9">
+          <h2 className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-text/40">
+            Gegend
+          </h2>
+          <p className="mt-1.5 text-[13px] text-text/50">
+            Ungefähr hier, auf etwa einen Kilometer genau. Die Adresse bekommst du mit der Zusage.
+          </p>
+          <PinMap
+            pins={[]}
+            circles={area}
+            className="mt-3 h-56 rounded-lg border border-secondary md:h-72"
+          />
+        </div>
 
         {canBid && (
           <div className="mt-9 flex flex-wrap items-center justify-end gap-2 border-t border-secondary pt-6">

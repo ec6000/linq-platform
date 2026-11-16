@@ -25,6 +25,26 @@ const ago = (days: number) => Timestamp.fromMillis(NOW - days * DAY)
 
 const image = (id: string) => `https://images.unsplash.com/${id}?w=1200&q=80`
 
+/**
+ * Photo IDs that are known to resolve. Seed photos live on Unsplash, not in
+ * Firebase Storage, so their `path` is empty: the app shows them but never
+ * tries to delete a file behind them.
+ */
+const PHOTO = {
+  moving: "photo-1600518464441-9154a4dea21b",
+  cleaning: "photo-1581578731548-c64695cc6952",
+  furniture: "photo-1558997519-83ea9252edf8",
+  painting: "photo-1562259949-e8e7689d7828",
+  garden: "photo-1416879595882-3373a0480b5b",
+} as const
+type PhotoKey = keyof typeof PHOTO
+
+/** The same shape as `Photo` in lib/types/common.ts. */
+const photos = (keys: PhotoKey[] = []) => keys.map((key) => ({ url: image(PHOTO[key]), path: "" }))
+
+/** Mirrors the limit in firestore.rules and storage.rules. */
+export const MAX_PHOTOS = 8
+
 /** What public documents carry: the district and coordinates rounded to ~1 km (see lib/utils/place.ts). */
 const publicPlace = (lat: number, lon: number, city: string) => ({
   geo: new GeoPoint(roundCoordinate(lat), roundCoordinate(lon)),
@@ -137,7 +157,7 @@ const SERVICE_SPECS: ServiceSpec[] = [
     maxPriceInCent: 4500,
     radiusKm: 25,
     status: "active",
-    image: image("photo-1600518464441-9154a4dea21b"),
+    image: image(PHOTO.moving),
     createdDaysAgo: 64,
   },
   {
@@ -172,7 +192,7 @@ const SERVICE_SPECS: ServiceSpec[] = [
     maxPriceInCent: 3200,
     radiusKm: 15,
     status: "active",
-    image: image("photo-1581578731548-c64695cc6952"),
+    image: image(PHOTO.cleaning),
     createdDaysAgo: 58,
   },
   {
@@ -224,7 +244,7 @@ const SERVICE_SPECS: ServiceSpec[] = [
     maxPriceInCent: 3800,
     radiusKm: 18,
     status: "active",
-    image: image("photo-1558997519-83ea9252edf8"),
+    image: image(PHOTO.furniture),
     createdDaysAgo: 47,
   },
   {
@@ -259,7 +279,7 @@ const SERVICE_SPECS: ServiceSpec[] = [
     maxPriceInCent: 68000,
     radiusKm: 25,
     status: "active",
-    image: image("photo-1562259949-e8e7689d7828"),
+    image: image(PHOTO.painting),
     createdDaysAgo: 41,
   },
   {
@@ -294,7 +314,7 @@ const SERVICE_SPECS: ServiceSpec[] = [
     maxPriceInCent: 3600,
     radiusKm: 20,
     status: "active",
-    image: image("photo-1416879595882-3373a0480b5b"),
+    image: image(PHOTO.garden),
     createdDaysAgo: 35,
   },
   {
@@ -443,7 +463,10 @@ interface OrderSpec {
   durationHours: number
   isFlexible: boolean
   createdDaysAgo: number
-  imageUrls?: string[]
+  /** What the customer attached to the order; carried into the job on acceptance. */
+  photos?: PhotoKey[]
+  /** What the provider uploaded as proof of work. Only for a completed outcome. */
+  resultPhotos?: PhotoKey[]
   offers?: OfferSpec[]
   /** Terminal orders carry no open bidding. */
   outcome?: "completed" | "cancelled"
@@ -465,7 +488,7 @@ const ORDER_SPECS: OrderSpec[] = [
     durationHours: 4,
     isFlexible: false,
     createdDaysAgo: 3,
-    imageUrls: [image("photo-1600518464441-9154a4dea21b")],
+    photos: ["moving"],
     offers: [
       { provider: "seed-p-lehmann", priceInCent: 17000, message: "Samstag ab 9 Uhr frei, komme mit Kollege und Sackkarre.", daysAgo: 2 },
       { provider: "seed-p-becker", priceInCent: 19500, message: "Kann ab 10 Uhr, bringe Spanngurte und Decken mit.", daysAgo: 2 },
@@ -507,7 +530,7 @@ const ORDER_SPECS: OrderSpec[] = [
     durationHours: 5,
     isFlexible: true,
     createdDaysAgo: 7,
-    imageUrls: [image("photo-1416879595882-3373a0480b5b")],
+    photos: ["garden"],
     offers: [
       { provider: "seed-p-novak", priceInCent: 24000, message: "Mit Teleskopschere und Häcksler, Abfuhr ist drin.", daysAgo: 6 },
     ],
@@ -547,6 +570,7 @@ const ORDER_SPECS: OrderSpec[] = [
     durationHours: 6,
     isFlexible: true,
     createdDaysAgo: 2,
+    photos: ["painting"],
     offers: [
       { provider: "seed-p-haddad", priceInCent: 26500, message: "Grundierung gegen das Blau ist eingerechnet.", daysAgo: 1 },
       { provider: "seed-p-becker", priceInCent: 29000, message: "Zwei Tage à halber Tag, Farbe nach Absprache.", daysAgo: 1 },
@@ -567,6 +591,7 @@ const ORDER_SPECS: OrderSpec[] = [
     durationHours: 4,
     isFlexible: false,
     createdDaysAgo: 14,
+    photos: ["furniture"],
     offers: [
       { provider: "seed-p-becker", priceInCent: 14000, message: "PAX mit Schiebetüren mache ich regelmäßig, passende Dübel bringe ich mit.", daysAgo: 13, accepted: true },
     ],
@@ -623,6 +648,8 @@ const ORDER_SPECS: OrderSpec[] = [
     isFlexible: false,
     createdDaysAgo: 30,
     outcome: "completed",
+    photos: ["moving"],
+    resultPhotos: ["cleaning"],
     offers: [
       { provider: "seed-p-lehmann", priceInCent: 21000, message: "Mit Transporter, zwei Fahrten sollten reichen.", daysAgo: 29, accepted: true },
     ],
@@ -683,6 +710,7 @@ function buildOrders(): OrderBuildResult {
 
     const status = spec.outcome ?? (accepted ? "assigned" : "open")
     const acceptedProvider = accepted ? requirePerson(accepted.provider) : null
+    const orderPhotos = photos(spec.photos)
 
     orders.push({
       id: spec.key,
@@ -699,7 +727,7 @@ function buildOrders(): OrderBuildResult {
         categoryName: CATEGORY_NAME.get(spec.categoryId),
         subcategoryId: subcategory.id,
         subcategoryName: subcategory.name,
-        imageUrls: spec.imageUrls ?? [],
+        photos: orderPhotos,
         // Bidding closes the moment an offer is accepted.
         offerCount: status === "open" ? pendingCount : 0,
         ...(acceptedProvider
@@ -769,6 +797,9 @@ function buildOrders(): OrderBuildResult {
           pricing: { type: "fixed" },
           priceInCent: accepted.priceInCent,
           place: { geo: new GeoPoint(district.lat, district.lon), address, city },
+          // Accepting an offer copies the order's photos into the job (lib/data/offers.ts).
+          photos: orderPhotos,
+          resultPhotos: jobStatus === "completed" ? photos(spec.resultPhotos) : [],
           scheduledAt: start,
           status: jobStatus,
           ...(jobStatus === "completed" ? { startedAt: ago(10), completedAt: ago(9) } : {}),
@@ -799,6 +830,10 @@ interface BookingSpec {
   /** Only for accepted bookings: how the resulting job is doing. */
   jobStatus?: "scheduled" | "inProgress" | "completed"
   scheduledInDays?: number
+  /** Only for accepted bookings: what the customer added to the job. */
+  photos?: PhotoKey[]
+  /** Only once the job is under way: what the provider added as result. */
+  resultPhotos?: PhotoKey[]
 }
 
 const BOOKING_SPECS: BookingSpec[] = [
@@ -829,6 +864,7 @@ const BOOKING_SPECS: BookingSpec[] = [
     status: "accepted",
     jobStatus: "inProgress",
     scheduledInDays: -1,
+    resultPhotos: ["cleaning"],
   },
   {
     key: "bkg-moebel-aydin",
@@ -844,6 +880,7 @@ const BOOKING_SPECS: BookingSpec[] = [
     status: "accepted",
     jobStatus: "completed",
     scheduledInDays: -7,
+    resultPhotos: ["furniture"],
   },
   {
     key: "bkg-garten-richter",
@@ -859,6 +896,7 @@ const BOOKING_SPECS: BookingSpec[] = [
     status: "accepted",
     jobStatus: "scheduled",
     scheduledInDays: 5,
+    photos: ["garden"],
   },
   {
     key: "bkg-auto-fischer",
@@ -970,6 +1008,8 @@ function buildBookings(services: SeedDocument[]): { bookings: SeedDocument[]; jo
         pricing: service.pricing,
         priceInCent: spec.priceInCent ?? service.minPriceInCent,
         place,
+        photos: photos(spec.photos),
+        resultPhotos: jobStatus === "scheduled" ? [] : photos(spec.resultPhotos),
         scheduledAt,
         status: jobStatus,
         ...(jobStatus === "inProgress" ? { startedAt: ago(1) } : {}),
@@ -1125,6 +1165,34 @@ export function assertDatasetIsCoherent(dataset: Dataset) {
 
   const addressed = new Set(dataset.orderAddresses.map((entry) => entry.orderId))
   for (const order of dataset.orders) expect(addressed.has(order.id), `Auftrag ${order.id}: keine private Adresse.`)
+
+  // Photos: the same limits the rules enforce, and result photos only once work has begun.
+  const checkPhotos = (owner: string, value: unknown) => {
+    if (value === undefined) return
+    if (!Array.isArray(value)) return expect(false, `${owner}: Fotos sind keine Liste.`)
+    expect(value.length <= MAX_PHOTOS, `${owner}: mehr als ${MAX_PHOTOS} Fotos.`)
+    for (const photo of value as Array<{ url?: unknown; path?: unknown }>) {
+      expect(typeof photo.url === "string" && photo.url.startsWith("https://"), `${owner}: Foto ohne https-URL.`)
+      expect(typeof photo.path === "string", `${owner}: Foto ohne path.`)
+    }
+  }
+  for (const order of dataset.orders) checkPhotos(`Auftrag ${order.id}`, order.data.photos)
+  for (const job of dataset.jobs) {
+    checkPhotos(`Job ${job.id}`, job.data.photos)
+    checkPhotos(`Job ${job.id} (Ergebnis)`, job.data.resultPhotos)
+    const results = (job.data.resultPhotos as unknown[] | undefined) ?? []
+    expect(
+      results.length === 0 || job.data.status === "inProgress" || job.data.status === "completed",
+      `Job ${job.id}: Ergebnisfotos, obwohl die Arbeit noch nicht begonnen hat.`,
+    )
+    if (job.data.sourceType === "order") {
+      const order = dataset.orders.find((entry) => entry.id === job.data.sourceId)
+      expect(
+        JSON.stringify(order?.data.photos ?? []) === JSON.stringify(job.data.photos ?? []),
+        `Job ${job.id}: Fotos weichen vom Auftrag ab.`,
+      )
+    }
+  }
 
   if (problems.length > 0) {
     throw new Error(`Der Seed-Datensatz ist nicht konsistent:\n  - ${problems.join("\n  - ")}`)

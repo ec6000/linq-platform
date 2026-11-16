@@ -109,9 +109,9 @@ export default function CustomerMyOrdersPage() {
               )}
               {!isOpen && order.jobId && (
                 <p className="mt-4 text-[13px] text-text/50">
-                  Kontakt und Termin stehen in deiner{" "}
-                  <Link href="/customer-dashboard" className="font-medium text-primary hover:underline">
-                    Übersicht
+                  Kontakt, Termin und Fotos stehen im{" "}
+                  <Link href={`/jobs/${order.jobId}`} className="font-medium text-primary hover:underline">
+                    Job
                   </Link>
                   .
                 </p>

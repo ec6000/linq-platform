@@ -12,7 +12,7 @@ const firebaseConfig = {
 }
 
 const firstLoad = getApps().length === 0
-const app = firstLoad ? initializeApp(firebaseConfig) : getApp()
+export const app = firstLoad ? initializeApp(firebaseConfig) : getApp()
 
 export const db = getFirestore(app)
 export const auth = getAuth(app)

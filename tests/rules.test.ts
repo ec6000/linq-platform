@@ -245,6 +245,39 @@ test("the provider runs a job; the customer can only call it off before it start
   await assertSucceeds(as("anna").doc("jobs/j3").update({ status: "completed", completedAt: now }))
 })
 
+test("first the customer adds photos, then the provider adds the result", { skip }, async () => {
+  const photo = (name: string) => ({ url: `https://example.com/${name}.jpg`, path: `jobs/j4/${name}.jpg` })
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("jobs/j4").set({ customerId: "kim", providerId: "anna", status: "scheduled" })
+  })
+
+  // Scheduled: only the customer's list is open, and only to the customer.
+  await assertSucceeds(as("kim").doc("jobs/j4").update({ photos: [photo("a")], updatedAt: now }))
+  await assertFails(as("anna").doc("jobs/j4").update({ photos: [photo("x")], updatedAt: now }))
+  await assertFails(as("anna").doc("jobs/j4").update({ resultPhotos: [photo("r")], updatedAt: now }))
+  await assertFails(as("kim").doc("jobs/j4").update({ photos: Array.from({ length: 9 }, (_, i) => photo(`p${i}`)), updatedAt: now }))
+  // Photos never ride along with another change.
+  await assertFails(as("kim").doc("jobs/j4").update({ photos: [], status: "cancelled" }))
+
+  // Under way: the customer's list closes, the provider's opens.
+  await assertSucceeds(as("anna").doc("jobs/j4").update({ status: "inProgress", startedAt: now }))
+  await assertFails(as("kim").doc("jobs/j4").update({ photos: [photo("b")], updatedAt: now }))
+  await assertSucceeds(as("anna").doc("jobs/j4").update({ resultPhotos: [photo("r")], updatedAt: now }))
+  await assertFails(as("kim").doc("jobs/j4").update({ resultPhotos: [], updatedAt: now }))
+
+  // Done: the provider can still add the last picture.
+  await assertSucceeds(as("anna").doc("jobs/j4").update({ status: "completed", completedAt: now }))
+  await assertSucceeds(as("anna").doc("jobs/j4").update({ resultPhotos: [photo("r"), photo("s")], updatedAt: now }))
+})
+
+test("an order carries at most eight photos", { skip }, async () => {
+  const photos = (count: number) => Array.from({ length: count }, (_, i) => ({ url: `https://example.com/${i}.jpg`, path: "" }))
+  const kim = as("kim")
+  await assertFails(kim.doc("orders/o9").set({ ...order, photos: photos(9) }))
+  await assertSucceeds(kim.doc("orders/o9").set({ ...order, photos: photos(8) }))
+  await assertSucceeds(kim.doc("orders/o9").update({ photos: photos(2), updatedAt: now }))
+})
+
 test("providers list their own offers across orders, and only those", { skip }, async () => {
   const anna = as("anna")
   await assertSucceeds(anna.collectionGroup("offers").where("providerId", "==", "anna").get())

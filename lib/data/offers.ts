@@ -146,6 +146,8 @@ export async function decideOffer(
         pricing: { type: PricingType.fixed },
         priceInCent: offer.priceInCent,
         place: address ? { ...order.place, ...address } : order.place,
+        // The customer's pictures travel with the job; the files stay where the order put them.
+        photos: order.photos,
         scheduledAt: order.timeWindow.start,
         status: JobStatus.scheduled,
         createdAt: serverTimestamp(),

@@ -1,6 +1,6 @@
 # Datenmodell
 
-Stand: 10.11.2026.
+Stand: 13.11.2026.
 
 ## Grundregeln
 
@@ -132,6 +132,52 @@ nicht begonnen hat. Bei Jobs aus Aufträgen folgt der Auftragsstatus dem Job.
 Jobs aus Anfragen tragen den Wunschtermin des Kunden als Freitext in `dateText`;
 `scheduledAt` ist dann der Zeitpunkt der Zusage und dient nur der Sortierung.
 
+## Fotos
+
+Ein Foto ist überall `{ url, path }`: `url` ist die Download-URL, `path` die
+Datei in Firebase Storage. Bei Fotos, die nicht in Storage liegen (Seed-Daten von
+Unsplash), ist `path` leer, und die App löscht nichts dahinter. Pro Liste sind
+höchstens 8 Fotos erlaubt (`MAX_PHOTOS`), pro Datei höchstens 5 MB. Vor dem Upload
+rechnet der Browser jedes Bild auf maximal 1600 px herunter und kodiert es als
+JPEG neu. Dabei fallen die EXIF-Daten weg, also auch der GPS-Standort, den
+Handys in jedes Foto schreiben.
+
+| Liste               | wer       | wann                                | Storage-Pfad                       |
+| ------------------- | --------- | ----------------------------------- | ---------------------------------- |
+| `orders.photos`     | Kunde     | solange der Auftrag bearbeitbar ist | `orders/{customerId}/{orderId}/…`  |
+| `jobs.photos`       | Kunde     | solange der Job `scheduled` ist     | `jobs/{jobId}/customer/…`          |
+| `jobs.resultPhotos` | Anbieter  | ab `inProgress`, auch nach Abschluss | `jobs/{jobId}/result/…`           |
+
+Beim Annehmen eines Angebots übernimmt der Job die Fotos des Auftrags. Die
+Dateien bleiben dabei unter dem Pfad des Auftrags. Entfernt der Kunde ein solches
+Foto später aus dem Job, verschwindet nur der Eintrag, nicht die Datei.
+
+Dieselbe Tabelle steht dreimal: in `canEditJobPhotos()` (`lib/utils/jobStatus.ts`),
+in `firestore.rules` und in `storage.rules`. Die Storage-Regeln lesen dafür das
+Job-Dokument per `firestore.get()`.
+
+Auftragsfotos dürfen alle angemeldeten Nutzer lesen, weil auch der Auftrag
+öffentlich ist. Jobfotos lesen nur die beiden Beteiligten. Download-URLs
+enthalten ein Token: Wer die URL kennt, sieht das Bild auch ohne Anmeldung. Die
+URLs stehen aber nur in Dokumenten, die die Regeln ohnehin schützen.
+
+## Karten
+
+`components/map/PinMap.tsx` ist die einzige Kartenkomponente. Sie lädt die Maps
+JavaScript API mit `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`. Fehlt der Key oder lädt das
+Skript nicht, zeigt sie einen Hinweis statt einer Karte. Sie wird an vier Stellen
+benutzt:
+
+- **Service-Suche** (Kunde): Services als Pins. Der gewählte Service zeigt seinen
+  Einsatzradius als Kreis.
+- **Auftragssuche** (Anbieter): Aufträge als Pins, dazu der eigene Startpunkt und
+  der gewählte Umkreis.
+- **Auftrag** (Anbieter): nur ein Kreis um den Stadtteil, keine Adresse.
+- **Job** (beide): ein Pin auf der genauen Adresse und ein Link zur Route.
+
+Öffentliche Orte sind auf etwa einen Kilometer gerundet. Deshalb zeigen Pins auf
+der Suche den Stadtteil, nie die Haustür.
+
 ## Skripte
 
 ```
@@ -185,13 +231,18 @@ Prüfung läuft auch als Test in `tests/seedData.test.ts` mit.
 
 ## Rules und Indizes
 
-`firestore.rules` und `firestore.indexes.json` liegen im Projektwurzelverzeichnis,
-`firebase.json` verdrahtet beide. `tests/rules.test.ts` spielt die Abläufe und
-die naheliegenden Angriffe gegen den Emulator durch (`pnpm test:rules`).
+`firestore.rules`, `storage.rules` und `firestore.indexes.json` liegen im
+Projektwurzelverzeichnis, `firebase.json` verdrahtet alle drei.
+`tests/rules.test.ts` spielt die Abläufe und die naheliegenden Angriffe gegen den
+Emulator durch (`pnpm test:rules`).
 
 ```
-firebase deploy --only firestore:rules,firestore:indexes
+firebase deploy --only firestore,storage
 ```
+
+Beim ersten Deploy von `storage.rules` fragt die CLI, ob Storage Firestore lesen
+darf. Das muss bestätigt werden, sonst schlägt jede Prüfung über `firestore.get()`
+fehl.
 
 Die Indizes decken genau die Queries ab, die die App fährt: Status plus
 `createdAt` für die öffentlichen Listen, Besitzer plus `createdAt` für die

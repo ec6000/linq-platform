@@ -1,12 +1,13 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { collection, orderBy, query, where } from "firebase/firestore"
+import { collection, doc, orderBy, query, where } from "firebase/firestore"
 import { useAuth } from "@/components/auth/AuthProvider"
 import { db } from "@/lib/firebase/firebase"
 import { decodeDocument } from "@/lib/firebase/documents"
-import { useFirestoreQuery } from "@/lib/hooks/useFirestoreQuery"
+import { useFirestoreDocument, useFirestoreQuery } from "@/lib/hooks/useFirestoreQuery"
 import { changeJobStatus } from "@/lib/data/jobs"
+import { isValidDocumentId } from "@/lib/utils/validation"
 import type { Job, JobStatus } from "@/lib/types/job"
 
 const decode = decodeDocument<Job>
@@ -29,6 +30,13 @@ export function useJobs() {
   )
   const { data, ...state } = useFirestoreQuery(source, decode, "Jobs konnten nicht geladen werden.")
   return { jobs: data, ...state }
+}
+
+/** One job, live. The rules let only its customer and provider read it. */
+export function useJob(jobId?: string) {
+  const source = useMemo(() => (isValidDocumentId(jobId) ? doc(db, "jobs", jobId) : null), [jobId])
+  const { data, ...state } = useFirestoreDocument<Job>(source, "Job konnte nicht geladen werden.")
+  return { job: data, ...state }
 }
 
 export function useUpdateJobStatus() {

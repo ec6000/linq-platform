@@ -14,6 +14,8 @@ import { OrderStatus, type Order, type PrivateAddress } from "@/lib/types/order"
 import { findCategory, findSubcategory } from "@/lib/types/category"
 import type { LocationSuggestion } from "@/lib/hooks/useLocationSuggestions"
 import { centsToInput, parseEuroInCent } from "@/lib/utils/validation"
+import type { Photo } from "@/lib/types/common"
+import PhotoPicker from "@/components/photos/PhotoPicker"
 
 const HOUR = 3_600_000
 
@@ -79,6 +81,8 @@ function OrderEditor({ existing, address }: { existing?: Order; address: Private
     existing ? String(Math.max(1, Math.round((existing.timeWindow.end.toMillis() - existing.timeWindow.start.toMillis()) / HOUR))) : "3",
   )
   const [isFlexible, setIsFlexible] = useState(existing?.timeWindow.isFlexible ?? false)
+  const [photos, setPhotos] = useState<Photo[]>(existing?.photos ?? [])
+  const [newPhotos, setNewPhotos] = useState<File[]>([])
 
   const initialPlace: LocationSuggestion | null =
     existing && address
@@ -120,12 +124,13 @@ function OrderEditor({ existing, address }: { existing?: Order; address: Private
         end: Timestamp.fromMillis(startTimestamp.toMillis() + Math.max(1, Number(hours) || 1) * HOUR),
         isFlexible,
       },
+      photos,
     }
 
     setSaving(true)
     try {
-      if (existing) await updateOrder(existing.id, input)
-      else await createOrder(input)
+      if (existing) await updateOrder(existing.id, input, newPhotos)
+      else await createOrder(input, newPhotos)
       router.push("/my-orders")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Auftrag konnte nicht gespeichert werden.")
@@ -261,6 +266,15 @@ function OrderEditor({ existing, address }: { existing?: Order; address: Private
           />
           <p className="field-hint mt-1.5">Eine Orientierung. Den Preis legt das Angebot fest, das du annimmst.</p>
         </div>
+
+        <PhotoPicker
+          photos={photos}
+          files={newPhotos}
+          onPhotosChange={setPhotos}
+          onFilesChange={setNewPhotos}
+          disabled={saving}
+          hint="Fotos helfen Dienstleistern, den Aufwand einzuschätzen. Standortdaten im Bild werden vor dem Hochladen entfernt."
+        />
 
         {error && (
           <p role="alert" className="notice notice-error">

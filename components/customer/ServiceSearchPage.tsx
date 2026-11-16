@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useMemo, useState } from "react"
-import { MapPin, Search } from "lucide-react"
+import { ChevronRight, LayoutGrid, Map as MapIcon, MapPin, Search, X } from "lucide-react"
 import { haversineDistanceInKm } from "@/lib/utils/geo"
 import { useCategories } from "@/lib/hooks/useCategories"
 import { useActiveServices } from "@/lib/hooks/useServices"
@@ -12,8 +12,12 @@ import LocationField from "@/components/LocationField"
 import ListState from "@/components/ListState"
 import ServiceImage from "@/components/ServiceImage"
 import PageHeader from "@/components/layout/PageHeader"
+import PinMap, { type MapPin as Pin } from "@/components/map/PinMap"
+import type { Service } from "@/lib/types/service"
 
 type Sort = "newest" | "price" | "distance"
+type View = "list" | "map"
+type RankedService = Service & { distanceKm: number | null }
 
 const normalize = (value: string) => value.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
 
@@ -31,8 +35,10 @@ export default function ServiceSearchPage() {
   const [placeText, setPlaceText] = useState("")
   const [place, setPlace] = useState<LocationSuggestion | null>(null)
   const [sort, setSort] = useState<Sort>("newest")
+  const [view, setView] = useState<View>("list")
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
-  const results = useMemo(() => {
+  const results = useMemo<RankedService[]>(() => {
     const search = normalize(query.trim())
     return services
       .map((service) => ({
@@ -56,17 +62,61 @@ export default function ServiceSearchPage() {
 
   const filtered = Boolean(query || categoryId || place)
 
+  const pins = useMemo<Pin[]>(
+    () => results.map((service) => ({
+      id: service.id,
+      lat: service.place.geo.latitude,
+      lng: service.place.geo.longitude,
+      title: service.title,
+    })),
+    [results],
+  )
+  const origin = useMemo(() => (place ? { lat: place.lat, lng: place.lon } : null), [place])
+  const selected = results.find((service) => service.id === selectedId) ?? null
+  // How far the selected provider travels, so "comes to me?" is answered at a glance.
+  const circles = useMemo(
+    () =>
+      selected
+        ? [{ id: selected.id, lat: selected.place.geo.latitude, lng: selected.place.geo.longitude, radiusM: selected.radiusKm * 1000 }]
+        : [],
+    [selected],
+  )
+
   function reset() {
     setQuery("")
     setCategoryId("")
     setPlaceText("")
     setPlace(null)
     setSort("newest")
+    setSelectedId(null)
   }
 
   return (
     <main id="main" className="shell-wide py-10 md:py-12">
-      <PageHeader title="Services in Köln" count={loading ? undefined : results.length} />
+      <PageHeader
+        title="Services in Köln"
+        count={loading ? undefined : results.length}
+        actions={
+          <div className="flex items-center gap-1 rounded-md border border-secondary p-1">
+            {([
+              { key: "list", label: "Liste", icon: LayoutGrid },
+              { key: "map", label: "Karte", icon: MapIcon },
+            ] as const).map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setView(key)}
+                data-active={view === key}
+                aria-pressed={view === key}
+                className="flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-[13px] font-medium text-text/55 transition-colors hover:text-text data-[active=true]:bg-primary data-[active=true]:text-white"
+              >
+                <Icon size={14} strokeWidth={1.9} aria-hidden />
+                {label}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       <section className="mb-8 grid gap-2.5 md:grid-cols-[1.3fr_1.3fr_1fr_0.8fr]">
         <div className="field-group field-h">
@@ -127,7 +177,7 @@ export default function ServiceSearchPage() {
       <ListState
         loading={loading}
         error={error}
-        empty={results.length === 0}
+        empty={view === "list" && results.length === 0}
         emptyText={place ? "Für diese Adresse fährt gerade niemand raus. Erstell einen Auftrag, dann kommen die Angebote zu dir." : "Nichts gefunden."}
       >
         <div className="flex justify-center gap-2">
@@ -142,7 +192,26 @@ export default function ServiceSearchPage() {
         </div>
       </ListState>
 
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+      {view === "map" && !loading && !error && (
+        <div className="relative h-[min(70vh,640px)] min-h-[380px] overflow-hidden rounded-xl border border-secondary">
+          <PinMap
+            pins={pins}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            origin={origin}
+            circles={circles}
+            className="h-full"
+          />
+          {results.length === 0 && (
+            <p className="absolute left-1/2 top-4 -translate-x-1/2 rounded-full bg-background/95 px-4 py-2 text-[13px] text-text/60 shadow">
+              Keine Services mit diesen Filtern.
+            </p>
+          )}
+          {selected && <ServiceMapCard service={selected} onClose={() => setSelectedId(null)} />}
+        </div>
+      )}
+
+      <div hidden={view !== "list"} className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {results.map((service) => (
           <Link
             key={service.id}
@@ -176,5 +245,36 @@ export default function ServiceSearchPage() {
         ))}
       </div>
     </main>
+  )
+}
+
+/** The picked pin, floating over the map: enough to decide whether to open it. */
+function ServiceMapCard({ service, onClose }: { service: RankedService; onClose: () => void }) {
+  return (
+    <div className="card absolute inset-x-3 bottom-3 flex gap-3.5 overflow-hidden bg-background p-3 shadow-lg sm:inset-x-auto sm:left-4 sm:w-[400px]">
+      <ServiceImage src={service.imageUrl} sizes="96px" iconSize={20} className="h-24 w-24 flex-none rounded-md" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-start justify-between gap-2">
+          <p className="truncate text-[12px] text-text/50">{service.subcategoryName ?? service.categoryName}</p>
+          <button type="button" onClick={onClose} className="icon-btn -mr-1 -mt-1 h-7 w-7" aria-label="Schließen">
+            <X size={14} strokeWidth={2} aria-hidden />
+          </button>
+        </div>
+        <h2 className="line-clamp-2 text-[14.5px] font-semibold leading-snug text-text">{service.title}</h2>
+        <p className="mt-0.5 truncate text-[12px] text-text/50">
+          {service.providerName} · fährt bis {service.radiusKm} km
+          {service.distanceKm !== null && ` · ${formatDistance(service.distanceKm)} entfernt`}
+        </p>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+          <p className="num text-[14px] font-semibold text-text">
+            {formatPriceRange(service.minPriceInCent, service.maxPriceInCent, service.pricing)}
+          </p>
+          <Link href={`/find-services/${service.id}`} className="btn btn-primary btn-sm">
+            Ansehen
+            <ChevronRight size={14} strokeWidth={2.2} aria-hidden />
+          </Link>
+        </div>
+      </div>
+    </div>
   )
 }

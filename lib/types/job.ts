@@ -1,5 +1,5 @@
 import type { Timestamp } from "firebase/firestore"
-import type { Contact, DocumentMeta, Place, Pricing } from "./common"
+import type { Contact, DocumentMeta, Photo, Place, Pricing } from "./common"
 
 /**
  * Agreed work. Both flows converge here.
@@ -41,6 +41,14 @@ export interface Job extends DocumentMeta {
   scheduledAt: Timestamp
   /** A booking names its date in the customer's own words; shown instead of `scheduledAt`. */
   dateText?: string
+
+  /**
+   * The customer's pictures of what needs doing: taken over from the order, and
+   * added to while the job is still scheduled.
+   */
+  photos?: Photo[]
+  /** The provider's pictures of the finished work, once the job is under way. */
+  resultPhotos?: Photo[]
 
   status: JobStatus
 
