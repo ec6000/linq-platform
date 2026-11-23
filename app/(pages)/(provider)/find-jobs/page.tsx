@@ -210,7 +210,8 @@ export default function FindOrders() {
       )}
 
       {view === "map" && (
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
+         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="job-map relative">
             {loading || error ? (
               <div className="flex h-full items-center justify-center bg-muted px-6 text-center">
@@ -229,19 +230,11 @@ export default function FindOrders() {
           </div>
 
           <div className="relative flex min-h-0 flex-1 border-t border-secondary">
-            <div
-              className={`map-detail-panel overflow-hidden border-r border-secondary transition-all duration-300 ${
-                selected ? "is-open sm:w-[420px] lg:w-[500px]" : "w-0"
-              }`}
-            >
-              {selected && <DetailPanel order={selected} onClose={() => setSelectedId(null)} />}
-            </div>
-
             <div ref={listRef} className="map-results flex-1 overflow-y-auto">
               {results.length === 0 ? (
                 <p className="flex h-full items-center justify-center text-[13px] text-text/40">Keine Aufträge gefunden.</p>
               ) : (
-                <div className="flex flex-col divide-y divide-secondary">
+                <div className="grid grid-cols-1 xl:grid-cols-2 [&>button]:border-b [&>button]:border-secondary xl:[&>button:nth-child(odd)]:border-r">
                   {results.map((order) => (
                     <button
                       key={order.id}
@@ -271,6 +264,16 @@ export default function FindOrders() {
                 </div>
               )}
             </div>
+          </div>
+         </div>
+
+          {/* Selected order: full-height side panel on desktop, bottom sheet on phones. */}
+          <div
+            className={`map-detail-panel overflow-hidden transition-all duration-300 ${
+              selected ? "is-open md:w-[400px] md:border-l md:border-secondary lg:w-[460px]" : "md:w-0"
+            }`}
+          >
+            {selected && <DetailPanel order={selected} onClose={() => setSelectedId(null)} />}
           </div>
         </div>
       )}
