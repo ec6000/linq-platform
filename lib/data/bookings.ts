@@ -1,13 +1,13 @@
 "use client"
 
-import { Timestamp, doc, runTransaction, serverTimestamp } from "firebase/firestore"
+import { doc, runTransaction, serverTimestamp } from "firebase/firestore"
 import { db } from "@/lib/firebase/firebase"
 import { requireAppUser } from "@/lib/firebase/currentUser"
 import { contactOf } from "@/lib/utils/auth"
 import { assertMoney, newId, withoutUndefined } from "@/lib/utils/validation"
 import { BookingStatus } from "@/lib/types/booking"
 import { ServiceStatus } from "@/lib/types/service"
-import { JobSourceType, JobStatus } from "@/lib/types/job"
+import { runWorkflow } from "@/lib/firebase/workflow"
 import type { Place } from "@/lib/types/common"
 
 export interface BookingInput {
@@ -70,87 +70,15 @@ export async function createBooking(input: BookingInput) {
   })
 }
 
-/**
- * Accepting a booking is the hinge of flow A: the provider confirms the final
- * price, and the job is created and linked back to the booking in one
- * transaction. A job without an agreed price cannot exist.
- */
+/** The server owns the decision and creates the linked job atomically. */
 export async function respondToBooking(
   bookingId: string,
   decision: BookingStatus.accepted | BookingStatus.declined,
   { priceInCent, message = "" }: { priceInCent?: number; message?: string } = {},
 ) {
-  const user = await requireAppUser("provider")
-
-  return runTransaction(db, async (transaction) => {
-    const ref = doc(db, "bookings", bookingId)
-    const booking = (await transaction.get(ref)).data()
-    if (!booking || booking.providerId !== user.uid) throw new Error("Buchung nicht gefunden.")
-    if (booking.status !== BookingStatus.requested) throw new Error("Die Buchung wurde bereits beantwortet.")
-
-    if (decision === BookingStatus.declined) {
-      transaction.update(ref, {
-        status: BookingStatus.declined,
-        declineMessage: message.trim(),
-        declinedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      })
-      return null
-    }
-
-    if (priceInCent === undefined || priceInCent <= 0) throw new Error("Bitte den vereinbarten Preis angeben.")
-    assertMoney(priceInCent)
-
-    const jobId = newId()
-    transaction.set(
-      doc(db, "jobs", jobId),
-      withoutUndefined({
-        sourceType: JobSourceType.booking,
-        sourceId: bookingId,
-        customerId: booking.customerId,
-        customerName: booking.customerName,
-        customerContact: booking.customerContact,
-        providerId: booking.providerId,
-        providerName: booking.providerName,
-        providerContact: contactOf(user),
-        title: booking.serviceTitle,
-        description: booking.message,
-        categoryId: booking.categoryId,
-        categoryName: booking.categoryName,
-        pricing: booking.pricing,
-        priceInCent,
-        place: booking.place,
-        scheduledAt: Timestamp.now(),
-        dateText: booking.requestedDateText || undefined,
-        status: JobStatus.scheduled,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      }),
-    )
-
-    transaction.update(ref, {
-      status: BookingStatus.accepted,
-      priceInCent,
-      jobId,
-      acceptedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
-    return jobId
-  })
+  return runWorkflow({ action: "respondToBooking", bookingId, decision, priceInCent, message })
 }
 
 export async function cancelBooking(bookingId: string) {
-  const user = await requireAppUser("customer")
-
-  await runTransaction(db, async (transaction) => {
-    const ref = doc(db, "bookings", bookingId)
-    const booking = (await transaction.get(ref)).data()
-    if (!booking || booking.customerId !== user.uid) throw new Error("Buchung nicht gefunden.")
-    if (booking.status !== BookingStatus.requested) throw new Error("Nur offene Anfragen können zurückgezogen werden.")
-    transaction.update(ref, {
-      status: BookingStatus.cancelled,
-      cancelledAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
-  })
+  await runWorkflow({ action: "cancelBooking", bookingId })
 }

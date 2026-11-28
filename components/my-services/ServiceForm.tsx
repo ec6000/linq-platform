@@ -277,7 +277,8 @@ export default function ServiceForm({
             </label>
             <input
               id="service-image"
-              type="url"
+              type="text"
+              inputMode="url"
               value={values.imageUrl}
               onChange={(event) => set("imageUrl", event.target.value)}
               placeholder="https://…"

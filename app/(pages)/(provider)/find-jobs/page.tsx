@@ -11,6 +11,7 @@ import PinMap, { type MapPin as Pin } from "@/components/map/PinMap"
 import OrderCard from "@/components/find-jobs/OrderCard"
 import LocationField from "@/components/LocationField"
 import ListState from "@/components/ListState"
+import PageHeader from "@/components/layout/PageHeader"
 import { formatDate, formatEuro } from "@/lib/utils/format"
 
 const RADIUS_OPTIONS = [5, 10, 20, 30]
@@ -28,10 +29,7 @@ export default function FindOrders() {
   const [categoryId, setCategoryId] = useState("")
 
   const [view, setView] = useState<"map" | "list">("list")
-  // Filters start open on wide screens and folded on phones, where the map needs the room.
-  const [filtersOpen, setFiltersOpen] = useState(
-    () => typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches,
-  )
+  const [filtersOpen, setFiltersOpen] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pageCount, setPageCount] = useState(1)
   const listRef = useRef<HTMLDivElement>(null)
@@ -83,14 +81,8 @@ export default function FindOrders() {
   }
 
   return (
-    <main id="main" className="app-viewport flex min-h-[600px] flex-col overflow-hidden">
-      <div className="flex-none border-b border-secondary bg-background px-4 py-4 sm:px-6 md:px-10 md:py-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <h1 className="page-title whitespace-nowrap">Aufträge</h1>
-            {!loading && <span className="pill pill-primary num">{results.length}</span>}
-          </div>
-
+    <main id="main" className="shell-wide py-10 md:py-12">
+      <PageHeader title="Aufträge" count={loading ? undefined : results.length} actions={
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -122,9 +114,9 @@ export default function FindOrders() {
               ))}
             </div>
           </div>
-        </div>
+      } />
 
-        <div id="job-filters" hidden={!filtersOpen} className="mt-4 grid gap-2.5 md:grid-cols-[1.2fr_1.4fr_0.7fr_1fr]">
+        <div id="job-filters" hidden={!filtersOpen} className="mb-8 grid gap-2.5 md:grid-cols-[1.2fr_1.4fr_0.7fr_1fr]">
           <div className="field-group field-h">
             <Search size={15} strokeWidth={1.8} className="flex-none text-text/30" aria-hidden />
             <input
@@ -178,11 +170,9 @@ export default function FindOrders() {
             ))}
           </select>
         </div>
-      </div>
-
       {view === "list" && (
-        <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 md:px-10">
-          <div className="mx-auto flex max-w-4xl flex-col gap-4">
+        <div>
+          <div className="flex flex-col gap-4">
             <ListState
               loading={loading}
               error={error}
@@ -210,7 +200,7 @@ export default function FindOrders() {
       )}
 
       {view === "map" && (
-        <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
+        <div className="relative flex h-[min(75dvh,800px)] min-h-[500px] flex-col overflow-hidden rounded-xl border border-secondary md:flex-row">
          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="job-map relative">
             {loading || error ? (

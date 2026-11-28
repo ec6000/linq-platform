@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
+import dynamic from "next/dynamic"
 import { useGoogleMaps } from "@/lib/hooks/useGoogleMaps"
 
 export interface MapPin {
@@ -22,7 +23,7 @@ export interface LatLng {
   lng: number
 }
 
-interface PinMapProps {
+export interface PinMapProps {
   pins: MapPin[]
   selectedId?: string | null
   onSelect?: (id: string) => void
@@ -36,6 +37,10 @@ interface PinMapProps {
 }
 
 const KOELN: LatLng = { lat: 50.9375, lng: 6.9603 }
+const GeoapifyMap = dynamic(() => import("@/components/map/GeoapifyMap"), {
+  ssr: false,
+  loading: () => <div className="flex h-full min-h-40 items-center justify-center text-[13px] text-text/40">Karte wird geladen…</div>,
+})
 
 // Google Maps needs resolved colours rather than CSS var() expressions.
 function mapColors() {
@@ -69,15 +74,15 @@ const PIN_PATH =
   "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"
 
 /**
- * One Google map for every place in the app that shows locations. Loads the
- * Maps script on first use and falls back to a quiet note when there is no key
- * or the script fails, so a page never breaks over its map.
+ * Reuses the server-side Geoapify configuration when no optional Google key
+ * is configured. Both renderers use the same pins, selection and radius data.
  */
 export default function PinMap({ className = "", ...props }: PinMapProps) {
-  const { ready, error } = useGoogleMaps()
+  const googleEnabled = Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY)
+  const { ready, error } = useGoogleMaps(googleEnabled)
   return (
-    <div className={`relative overflow-hidden bg-muted ${className}`}>
-      {ready ? (
+    <div className={`relative isolate overflow-hidden bg-muted ${className}`}>
+      {!googleEnabled ? <GeoapifyMap {...props} /> : ready ? (
         <MapCanvas {...props} />
       ) : (
         <div className="flex h-full min-h-40 items-center justify-center px-6 text-center">

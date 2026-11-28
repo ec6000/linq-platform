@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert"
 import { test } from "node:test"
+import { existsSync } from "node:fs"
 import { assertDatasetIsCoherent, buildDataset } from "../scripts/data/catalog"
 import { TAXONOMY, slugify, subcategoryOf } from "../scripts/data/taxonomy"
 import { PEOPLE } from "../scripts/data/people"
@@ -7,6 +8,23 @@ import { DISTRICTS } from "../scripts/data/places"
 
 test("the seed dataset is internally consistent", () => {
   assertDatasetIsCoherent(buildDataset())
+})
+
+test("every service, order and job has bundled photos that exist on disk", () => {
+  const dataset = buildDataset()
+  const urls = dataset.services.map((service) => service.data.imageUrl)
+  for (const entry of [...dataset.orders, ...dataset.jobs]) {
+    const photos = entry.data.photos as Array<{ url: string; path: string }>
+    assert.ok(photos.length > 0, `${entry.id} has no photos`)
+    for (const photo of [...photos, ...((entry.data.resultPhotos ?? []) as typeof photos)]) {
+      assert.equal(photo.path, "")
+      urls.push(photo.url)
+    }
+  }
+  for (const url of urls) {
+    assert.match(String(url), /^\/demo\/[a-z]+\.jpg$/)
+    assert.ok(existsSync(`public${url}`), `Missing demo asset: ${url}`)
+  }
 })
 
 test("the seed dataset covers every state the interface can render", () => {

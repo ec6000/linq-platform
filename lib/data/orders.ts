@@ -1,6 +1,7 @@
 "use client"
 
 import { Timestamp, doc, runTransaction, serverTimestamp, writeBatch } from "firebase/firestore"
+import { runWorkflow } from "@/lib/firebase/workflow"
 import { db } from "@/lib/firebase/firebase"
 import { requireAppUser } from "@/lib/firebase/currentUser"
 import { assertMoney, newId, withoutUndefined } from "@/lib/utils/validation"
@@ -126,17 +127,5 @@ export async function updateOrder(orderId: string, input: OrderInput, newPhotos:
 }
 
 export async function cancelOrder(orderId: string) {
-  const user = await requireAppUser("customer")
-
-  await runTransaction(db, async (transaction) => {
-    const ref = doc(db, "orders", orderId)
-    const order = (await transaction.get(ref)).data()
-    if (!order || order.customerId !== user.uid) throw new Error("Auftrag nicht gefunden.")
-    if (order.status !== OrderStatus.open) throw new Error("Nur offene Aufträge können storniert werden.")
-    transaction.update(ref, {
-      status: OrderStatus.cancelled,
-      cancelledAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
-  })
+  await runWorkflow({ action: "cancelOrder", orderId })
 }

@@ -31,7 +31,9 @@ export function validateService(input: ServiceInput) {
   if (input.maxPriceInCent < input.minPriceInCent) throw new Error("Der Höchstpreis darf nicht unter dem Mindestpreis liegen.")
   if (!Number.isFinite(input.radiusKm) || input.radiusKm <= 0) throw new Error("Ungültiger Radius.")
   if (!input.categoryId) throw new Error("Bitte eine Kategorie auswählen.")
-  if (input.imageUrl && !input.imageUrl.startsWith("https://")) throw new Error("Die Bild-URL muss mit https:// beginnen.")
+  if (input.imageUrl && !input.imageUrl.startsWith("https://") && !/^\/demo\/[a-z]+\.jpg$/.test(input.imageUrl)) {
+    throw new Error("Bitte eine HTTPS-Bildadresse oder ein vorhandenes Demobild verwenden.")
+  }
   if (!input.place?.geo || (input.place.geo.latitude === 0 && input.place.geo.longitude === 0)) {
     throw new Error("Bitte einen gültigen Standort auswählen.")
   }

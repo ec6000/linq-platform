@@ -22,7 +22,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="de" className={fontVariables}>
+    <html lang="de" className={fontVariables} data-scroll-behavior="smooth">
       <body>
         <a
           href="#main"

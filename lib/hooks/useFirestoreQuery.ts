@@ -3,13 +3,17 @@
 import { useCallback, useEffect, useState } from "react"
 import {
   onSnapshot,
+  queryEqual,
   type DocumentData,
   type DocumentReference,
   type Query,
   type QueryDocumentSnapshot,
 } from "firebase/firestore"
+import { useAuth } from "@/components/auth/AuthProvider"
 
 const EMPTY_DATA: never[] = []
+// Small in-memory cache for navigation. Never persisted or shared between accounts.
+const cache: Array<{ uid: string; source: Query<DocumentData>; decode: unknown; data: unknown[] }> = []
 
 /**
  * Live list from a query. The query must be memoized by the caller.
@@ -20,9 +24,12 @@ export function useFirestoreQuery<T>(
   decode: (doc: QueryDocumentSnapshot) => T,
   message: string,
 ) {
+  const { user } = useAuth()
+  const uid = user?.uid ?? ""
   const [revision, setRevision] = useState(0)
   const [state, setState] = useState<{
     source: typeof source
+    uid: string
     revision: number
     data: T[]
     error: string | null
@@ -30,29 +37,42 @@ export function useFirestoreQuery<T>(
 
   useEffect(() => {
     if (!source) return
+    const discardCached = () => {
+      const index = cache.findIndex((entry) => entry.uid === uid && entry.decode === decode && queryEqual(entry.source, source))
+      if (index >= 0) cache.splice(index, 1)
+    }
     return onSnapshot(
       source,
       (snapshot) => {
         try {
-          setState({ source, revision, data: snapshot.docs.map(decode), error: null })
+          const data = snapshot.docs.map(decode)
+          discardCached()
+          cache.push({ uid, source, decode, data })
+          if (cache.length > 32) cache.shift()
+          setState({ source, uid, revision, data, error: null })
         } catch (error) {
+          discardCached()
           console.error(message, error)
-          setState({ source, revision, data: [], error: message })
+          setState({ source, uid, revision, data: [], error: message })
         }
       },
       (error) => {
+        discardCached()
         console.error(message, error)
-        setState({ source, revision, data: [], error: message })
+        setState({ source, uid, revision, data: [], error: message })
       },
     )
-  }, [source, decode, message, revision])
+  }, [source, uid, decode, message, revision])
 
-  const current = state?.source === source && state.revision === revision ? state : null
+  const current = state?.source === source && state.uid === uid && state.revision === revision ? state : null
+  const cached = source && revision === 0
+    ? cache.find((entry) => entry.uid === uid && entry.decode === decode && queryEqual(entry.source, source))
+    : undefined
   const reload = useCallback(async () => setRevision((value) => value + 1), [])
 
   return {
-    data: current?.data ?? EMPTY_DATA,
-    loading: source !== null && !current,
+    data: current?.data ?? (cached?.data as T[] | undefined) ?? EMPTY_DATA,
+    loading: source !== null && !current && !cached,
     error: current?.error ?? null,
     reload,
   }

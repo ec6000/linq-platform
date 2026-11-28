@@ -14,7 +14,8 @@ import { CUSTOMERS, PROVIDERS } from "./data/people"
  *   pnpm db:seed --no-auth                         (data only, no login accounts)
  *
  * The dataset is assembled and checked in memory first, so either the whole
- * graph lands or nothing does.
+ * graph is validated before the first write. Commits are atomic per batch,
+ * not across the entire reset and seed run.
  *
  * Unless --no-auth is passed, each persona also gets a Firebase Auth account
  * whose UID equals its user document ID. Without that the seeded data is

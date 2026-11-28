@@ -23,23 +23,19 @@ const at = (offsetDays: number, hour = 9) =>
   Timestamp.fromMillis(new Date(NOW + offsetDays * DAY).setHours(hour, 0, 0, 0))
 const ago = (days: number) => Timestamp.fromMillis(NOW - days * DAY)
 
-const image = (id: string) => `https://images.unsplash.com/${id}?w=1200&q=80`
-
-/**
- * Photo IDs that are known to resolve. Seed photos live on Unsplash, not in
- * Firebase Storage, so their `path` is empty: the app shows them but never
- * tries to delete a file behind them.
- */
+/** Bundled demo assets: no external image host or Storage bucket needed. */
 const PHOTO = {
-  moving: "photo-1600518464441-9154a4dea21b",
-  cleaning: "photo-1581578731548-c64695cc6952",
-  furniture: "photo-1558997519-83ea9252edf8",
-  painting: "photo-1562259949-e8e7689d7828",
-  garden: "photo-1416879595882-3373a0480b5b",
+  moving: "moving", cleaning: "cleaning", furniture: "furniture",
+  painting: "painting", garden: "garden", car: "car", everyday: "everyday", tech: "tech",
 } as const
 type PhotoKey = keyof typeof PHOTO
-
-/** The same shape as `Photo` in lib/types/common.ts. */
+const image = (key: string) => `/demo/${key}.jpg`
+const CATEGORY_PHOTO: Record<string, PhotoKey> = {
+  moving: "moving", cleaning: "cleaning", handyman: "furniture", painting: "painting",
+  gardening: "garden", household: "everyday", automotive: "car", other: "tech",
+}
+const photoFor = (categoryId: string) => CATEGORY_PHOTO[categoryId] ?? "moving"
+// Empty paths identify bundled assets; removing them must never delete Storage files.
 const photos = (keys: PhotoKey[] = []) => keys.map((key) => ({ url: image(PHOTO[key]), path: "" }))
 
 /** Mirrors the limit in firestore.rules and storage.rules. */
@@ -419,7 +415,7 @@ function buildServices(): SeedDocument[] {
         providerName: personName(provider),
         title: spec.title,
         description: spec.description,
-        ...(spec.image ? { imageUrl: spec.image } : {}),
+        imageUrl: spec.image ?? image(photoFor(spec.categoryId)),
         status: spec.status,
         pricing: spec.pricing,
         minPriceInCent: spec.minPriceInCent,
@@ -473,6 +469,23 @@ interface OrderSpec {
 }
 
 const ORDER_SPECS: OrderSpec[] = [
+  {
+    key: "ord-umzug-nippes-neu", customer: "seed-c-schmidt", district: "nippes", addressIndex: 0,
+    title: "Möbel abbauen und in die neue Wohnung tragen",
+    description: "Ein Kleiderschrank, ein Bett und zwölf Kartons müssen eine Straße weiter. Bitte Werkzeug und Tragegurte mitbringen. Beide Wohnungen liegen im zweiten Stock.",
+    categoryId: "moving", subcategory: "Umzugshilfe", budgetInCent: 24000,
+    startInDays: 4, durationHours: 4, isFlexible: true, createdDaysAgo: 0,
+    photos: ["moving", "furniture"],
+    offers: [{ provider: "seed-p-lehmann", priceInCent: 22000, message: "Werkzeug und Tragegurte bringe ich mit. Zu zweit ab 9 Uhr möglich.", daysAgo: 0 }],
+  },
+  {
+    key: "ord-garten-ehrenfeld-neu", customer: "seed-c-schmidt", district: "ehrenfeld", addressIndex: 1,
+    title: "Kleinen Stadtgarten für den Frühling vorbereiten",
+    description: "Beete von Laub befreien, Pflanzen zurückschneiden und die Terrasse reinigen. Zugang durch den Hof, Wasseranschluss vorhanden. Termin nach Absprache.",
+    categoryId: "gardening", subcategory: "Gartenpflege allgemein", budgetInCent: 18000,
+    startInDays: 7, durationHours: 3, isFlexible: true, createdDaysAgo: 1,
+    photos: ["garden", "cleaning"],
+  },
   {
     key: "ord-umzug-suelz",
     customer: "seed-c-schmidt",
@@ -710,7 +723,7 @@ function buildOrders(): OrderBuildResult {
 
     const status = spec.outcome ?? (accepted ? "assigned" : "open")
     const acceptedProvider = accepted ? requirePerson(accepted.provider) : null
-    const orderPhotos = photos(spec.photos)
+    const orderPhotos = photos(spec.photos ?? [photoFor(spec.categoryId)])
 
     orders.push({
       id: spec.key,
@@ -1008,7 +1021,7 @@ function buildBookings(services: SeedDocument[]): { bookings: SeedDocument[]; jo
         pricing: service.pricing,
         priceInCent: spec.priceInCent ?? service.minPriceInCent,
         place,
-        photos: photos(spec.photos),
+        photos: photos(spec.photos ?? [photoFor(service.categoryId as string)]),
         resultPhotos: jobStatus === "scheduled" ? [] : photos(spec.resultPhotos),
         scheduledAt,
         status: jobStatus,
@@ -1172,7 +1185,7 @@ export function assertDatasetIsCoherent(dataset: Dataset) {
     if (!Array.isArray(value)) return expect(false, `${owner}: Fotos sind keine Liste.`)
     expect(value.length <= MAX_PHOTOS, `${owner}: mehr als ${MAX_PHOTOS} Fotos.`)
     for (const photo of value as Array<{ url?: unknown; path?: unknown }>) {
-      expect(typeof photo.url === "string" && photo.url.startsWith("https://"), `${owner}: Foto ohne https-URL.`)
+      expect(typeof photo.url === "string" && (photo.url.startsWith("https://") || /^\/demo\/[a-z]+\.jpg$/.test(photo.url)), `${owner}: Foto ohne gültige URL.`)
       expect(typeof photo.path === "string", `${owner}: Foto ohne path.`)
     }
   }

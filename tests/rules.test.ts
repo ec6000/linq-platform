@@ -89,7 +89,7 @@ beforeEach(async () => {
   })
 })
 
-/** The customer's accept transaction, as lib/data/offers.ts runs it. */
+/** A legacy browser transaction must now be rejected, even if internally consistent. */
 function accept(db: Db, winner: string, rivals: string[], job: Record<string, unknown> = {}) {
   return db.runTransaction(async (tx) => {
     const orderRef = db.doc("orders/o1")
@@ -138,9 +138,9 @@ test("a customer publishes an order with its private address in one batch", { sk
   await assertFails(forged.commit())
 })
 
-test("an offer and the order's counter move together", { skip }, async () => {
+test("offer creation and counter changes require Cloud Functions", { skip }, async () => {
   const db = as("dirk")
-  await assertSucceeds(
+  await assertFails(
     db.runTransaction(async (tx) => {
       tx.set(db.doc("orders/o1/offers/dirk"), offer("dirk", 25000))
       tx.update(db.doc("orders/o1"), { offerCount: FieldValue.increment(1), updatedAt: now })
@@ -157,8 +157,8 @@ test("an offer and the order's counter move together", { skip }, async () => {
   )
 })
 
-test("accepting an offer closes all rivals in one transaction", { skip }, async () => {
-  await assertSucceeds(accept(as("kim"), "anna", ["ben", "cem"]))
+test("even a consistent client acceptance is forbidden", { skip }, async () => {
+  await assertFails(accept(as("kim"), "anna", ["ben", "cem"]))
 })
 
 test("a job cannot be forged around the accept transaction", { skip }, async () => {
@@ -195,10 +195,10 @@ test("an order can be edited only until the first offer arrives", { skip }, asyn
 test("a customer cannot jump their order's status", { skip }, async () => {
   await assertFails(as("kim").doc("orders/o1").update({ status: "completed" }))
   await assertFails(as("kim").doc("orders/o1").update({ assignedProviderId: "anna" }))
-  await assertSucceeds(as("kim").doc("orders/o1").update({ status: "cancelled", cancelledAt: now, updatedAt: now }))
+  await assertFails(as("kim").doc("orders/o1").update({ status: "cancelled", cancelledAt: now, updatedAt: now }))
 })
 
-test("a booking copies its service and the provider names the final price", { skip }, async () => {
+test("a booking copies its service but only the server can accept it", { skip }, async () => {
   const booking = {
     serviceId: "s1",
     serviceTitle: service.title,
@@ -213,7 +213,7 @@ test("a booking copies its service and the provider names the final price", { sk
   await assertSucceeds(as("kim").doc("bookings/b1").set(booking))
 
   const anna = as("anna")
-  await assertSucceeds(
+  await assertFails(
     anna.runTransaction(async (tx) => {
       tx.set(anna.doc("jobs/j2"), {
         sourceType: "booking",
@@ -234,15 +234,15 @@ test("a booking copies its service and the provider names the final price", { sk
   )
 })
 
-test("the provider runs a job; the customer can only call it off before it starts", { skip }, async () => {
+test("job status changes require Cloud Functions for both roles", { skip }, async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await context.firestore().doc("jobs/j3").set({ customerId: "kim", providerId: "anna", status: "scheduled" })
   })
   await assertFails(as("kim").doc("jobs/j3").update({ status: "completed" }))
   await assertFails(as("anna").doc("jobs/j3").update({ status: "completed" }))
-  await assertSucceeds(as("anna").doc("jobs/j3").update({ status: "inProgress", startedAt: now }))
+  await assertFails(as("anna").doc("jobs/j3").update({ status: "inProgress", startedAt: now }))
   await assertFails(as("kim").doc("jobs/j3").update({ status: "cancelled" }))
-  await assertSucceeds(as("anna").doc("jobs/j3").update({ status: "completed", completedAt: now }))
+  await assertFails(as("anna").doc("jobs/j3").update({ status: "completed", completedAt: now }))
 })
 
 test("first the customer adds photos, then the provider adds the result", { skip }, async () => {
@@ -260,13 +260,17 @@ test("first the customer adds photos, then the provider adds the result", { skip
   await assertFails(as("kim").doc("jobs/j4").update({ photos: [], status: "cancelled" }))
 
   // Under way: the customer's list closes, the provider's opens.
-  await assertSucceeds(as("anna").doc("jobs/j4").update({ status: "inProgress", startedAt: now }))
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("jobs/j4").update({ status: "inProgress", startedAt: now })
+  })
   await assertFails(as("kim").doc("jobs/j4").update({ photos: [photo("b")], updatedAt: now }))
   await assertSucceeds(as("anna").doc("jobs/j4").update({ resultPhotos: [photo("r")], updatedAt: now }))
   await assertFails(as("kim").doc("jobs/j4").update({ resultPhotos: [], updatedAt: now }))
 
   // Done: the provider can still add the last picture.
-  await assertSucceeds(as("anna").doc("jobs/j4").update({ status: "completed", completedAt: now }))
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("jobs/j4").update({ status: "completed", completedAt: now })
+  })
   await assertSucceeds(as("anna").doc("jobs/j4").update({ resultPhotos: [photo("r"), photo("s")], updatedAt: now }))
 })
 
@@ -287,4 +291,18 @@ test("providers list their own offers across orders, and only those", { skip }, 
 test("the role chosen at sign-up is final", { skip }, async () => {
   await assertFails(as("kim").doc("users/kim").update({ role: "provider" }))
   await assertSucceeds(as("kim").doc("users/kim").update({ phone: "0221" }))
+})
+
+test("clients cannot decline offers, withdraw offers, or modify an address after bidding", { skip }, async () => {
+  await assertFails(as("kim").doc("orders/o1/offers/anna").update({ status: "declined", decidedAt: now, updatedAt: now }))
+  await assertFails(as("anna").doc("orders/o1/offers/anna").delete())
+  await assertFails(as("kim").doc("orders/o1/private/address").update({ address: "Andere Straße" }))
+})
+
+test("clients cannot decline or cancel a booking directly", { skip }, async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("bookings/b2").set({ customerId: "kim", providerId: "anna", status: "requested" })
+  })
+  await assertFails(as("anna").doc("bookings/b2").update({ status: "declined", declinedAt: now, updatedAt: now }))
+  await assertFails(as("kim").doc("bookings/b2").update({ status: "cancelled", cancelledAt: now, updatedAt: now }))
 })

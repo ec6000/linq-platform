@@ -1,6 +1,6 @@
 # Datenmodell
 
-Stand: 13.11.2026.
+Stand: 28.11.2026.
 
 ## Grundregeln
 
@@ -26,10 +26,10 @@ und die Koordinaten sind auf zwei Nachkommastellen gerundet, also auf etwa einen
 Kilometer. `publicPlace()` in `lib/utils/place.ts` ist die einzige Stelle, die
 das tut. Die genaue Adresse eines Auftrags liegt getrennt, siehe unten.
 
-**Kontaktdaten** wandern nie über das Profil. Wer sich festlegt, legt seine
-eigenen `{ email, phone }` als Schnappschuss ins Dokument: der Anbieter ins
-Angebot, der Kunde in die Anfrage. Der Job bekommt beide. So braucht niemand
-Leserechte auf fremde Profile, und Kontaktdaten gibt es erst mit der Zusage.
+**Kontaktdaten** bleiben in privaten Profilen. Die Cloud Function übernimmt
+`{ email, phone }` bei Angebot und Zusage aus den Profilen in die beteiligten
+Dokumente. Neue Service-Anfragen enthalten die Kontaktdaten des Kunden.
+Der Job bekommt beide Seiten; kein Browser braucht Leserechte auf fremde Profile.
 
 **Radien** heißen überall `radiusKm` und sind Kilometer.
 
@@ -74,8 +74,8 @@ Ausschreibungen eines Kunden. Status: `open`, `assigned`, `inProgress`,
 
 `offerCount` zählt die offenen Angebote und wird bei jedem Angebots-Write
 mitgeführt. Dadurch braucht eine Auftragsliste keinen Subcollection-Read, nur um
-„3 Angebote" anzuzeigen. Die Regeln koppeln den Zähler an das Angebot: er kann
-sich nur um eins ändern, und nur zusammen mit dem eigenen Angebot.
+„3 Angebote" anzuzeigen. Die Cloud Function ändert Angebot und Zähler in einer Transaktion. Direkte
+Client-Änderungen an beiden sind gesperrt.
 
 Bearbeiten lässt sich ein Auftrag nur, solange kein Angebot offen ist. Ein
 Angebot antwortet auf den Auftrag, wie er dastand; danach bleibt dem Kunden das
@@ -123,9 +123,9 @@ Vier Status statt vorher sechs: `scheduled`, `inProgress`, `completed`,
 „vereinbart, aber nicht begonnen", weshalb jede Übergangstabelle sie wieder
 zusammenfassen musste.
 
-Ein Job lässt sich nicht frei anlegen. Die Regeln verlangen, dass der Auftrag
-oder die Anfrage nach derselben Transaktion auf genau diesen Job zeigt und der
-Preis mit dem angenommenen Angebot übereinstimmt. Der Anbieter führt den Job
+Ein Job lässt sich nur durch die Cloud Function anlegen. Ihre Transaktion
+verknüpft Auftrag beziehungsweise Anfrage mit genau einem Job und übernimmt
+den vereinbarten Preis. Wiederholte Zusagen liefern dieselbe Job-ID zurück. Der Anbieter führt den Job
 (starten, abschließen, stornieren), der Kunde darf nur stornieren, solange er
 nicht begonnen hat. Bei Jobs aus Aufträgen folgt der Auftragsstatus dem Job.
 
@@ -135,8 +135,8 @@ Jobs aus Anfragen tragen den Wunschtermin des Kunden als Freitext in `dateText`;
 ## Fotos
 
 Ein Foto ist überall `{ url, path }`: `url` ist die Download-URL, `path` die
-Datei in Firebase Storage. Bei Fotos, die nicht in Storage liegen (Seed-Daten von
-Unsplash), ist `path` leer, und die App löscht nichts dahinter. Pro Liste sind
+Datei in Firebase Storage. Bei Fotos, die nicht in Storage liegen (lokale Seed-Bilder unter
+`public/demo/`), ist `path` leer, und die App löscht nichts dahinter. Pro Liste sind
 höchstens 8 Fotos erlaubt (`MAX_PHOTOS`), pro Datei höchstens 5 MB. Vor dem Upload
 rechnet der Browser jedes Bild auf maximal 1600 px herunter und kodiert es als
 JPEG neu. Dabei fallen die EXIF-Daten weg, also auch der GPS-Standort, den
@@ -163,10 +163,13 @@ URLs stehen aber nur in Dokumenten, die die Regeln ohnehin schützen.
 
 ## Karten
 
-`components/map/PinMap.tsx` ist die einzige Kartenkomponente. Sie lädt die Maps
-JavaScript API mit `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`. Fehlt der Key oder lädt das
-Skript nicht, zeigt sie einen Hinweis statt einer Karte. Sie wird an vier Stellen
-benutzt:
+`components/map/PinMap.tsx` ist der gemeinsame Karteneinstieg. Ohne optionalen
+Google-Schlüssel zeigt Leaflet die Geoapify-Karte über den Server-Endpunkt
+`/api/geoapify/tiles/{z}/{x}/{y}`. Er nutzt denselben `GEOAPIFY_API_KEY` wie die
+Ortssuche; der Schlüssel bleibt auf dem Server. Kacheln werden gecacht,
+Parameter geprüft und Anfragen pro Client begrenzt. Bei Ladefehlern gibt es eine
+erneute Ladeoption. `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` aktiviert alternativ die
+bisherige Google-Karte. Beide Varianten werden an vier Stellen benutzt:
 
 - **Service-Suche** (Kunde): Services als Pins. Der gewählte Service zeigt seinen
   Einsatzradius als Kreis.
@@ -237,7 +240,7 @@ Projektwurzelverzeichnis, `firebase.json` verdrahtet alle drei.
 Emulator durch (`pnpm test:rules`).
 
 ```
-firebase deploy --only firestore,storage
+firebase deploy --only functions,firestore,storage
 ```
 
 Beim ersten Deploy von `storage.rules` fragt die CLI, ob Storage Firestore lesen

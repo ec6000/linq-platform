@@ -2,7 +2,7 @@
 
 Umzugshilfe in Köln, direkt von Helfern aus dem Veedel. Kunden beschreiben, was ansteht, Dienstleister schicken ihren Preis, und mit der Zusage tauschen beide ihre Kontaktdaten aus.
 
-Next.js (App Router), Firebase Auth und Firestore. Kein eigener Server außer einem Endpunkt für Adressvorschläge.
+Next.js (App Router), Firebase Auth und Firestore. Cloud Functions übernehmen Entscheidungen und Statusübergänge; ein Next.js-Endpunkt liefert Adressvorschläge.
 
 ## Die zwei Wege zu einem Job
 
@@ -28,14 +28,15 @@ pnpm dev
 | Variable | Verwendung |
 | --- | --- |
 | `NEXT_PUBLIC_FIREBASE_*` | Firebase-Web-App mit Auth (E-Mail, Google) und Firestore |
-| `GEOAPIFY_API_KEY` | Nur auf dem Server: Adressvorschläge für Köln |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Optional. Ohne Schlüssel bleibt die Listenansicht der Aufträge nutzbar |
+| `GEOAPIFY_API_KEY` | Nur auf dem Server: Adressvorschläge für Köln und Kartenkacheln für beide Rollen |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Optional. Aktiviert Google Maps anstelle der Geoapify-Karte |
 | `NEXT_PUBLIC_SITE_URL` | Öffentliche Basis-URL für SEO |
 | `NEXT_PUBLIC_FIREBASE_EMULATOR` | `true` verbindet die App mit dem lokalen Emulator statt mit der Cloud |
 
 ### Ohne Cloud-Projekt ausprobieren
 
 ```bash
+pnpm functions:build
 firebase emulators:start --project demo-linq                    # Terminal 1
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 \
 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
@@ -51,6 +52,8 @@ Der Seed legt zwölf Demo-Konten an (sechs Kunden, sechs Anbieter) und gibt das 
 pnpm check        # ESLint, TypeScript, Tests
 pnpm test:rules   # dieselben Tests plus die Firestore-Regeln im Emulator (braucht Java)
 pnpm build
+pnpm exec playwright install chromium
+pnpm test:browser  # Desktop/Mobil, startet lokale Emulatoren und lädt Demo-Seeds
 ```
 
 `.github/workflows/check.yml` führt `check`, `build` und `pnpm audit` bei jedem Push aus.
@@ -61,7 +64,8 @@ pnpm build
 | --- | --- |
 | `app/` | Routen, Layouts, das Designsystem (`globals.css`) und der Geoapify-Endpunkt |
 | `components/` | Darstellung und Formularzustand |
-| `lib/data/` | Alle Schreibabläufe. Jeder mehrteilige Schritt ist eine Transaktion |
+| `lib/data/` | Inhalt speichern und typisierte Befehle an Cloud Functions senden |
+| `functions/src/` | Serverseitige Entscheidungen, Job-Erzeugung, Zähler und Statusübergänge |
 | `lib/hooks/` | Echtzeit-Abos auf Firestore (`useFirestoreQuery`) und UI-Zustand |
 | `lib/types/` | Fachliche Typen |
 | `lib/utils/` | Validierung, Statusübergänge, Formatierung, Entfernungen |
@@ -78,12 +82,14 @@ Ein paar Bausteine tragen die ganze Oberfläche, und neue Seiten sollten sie wie
 
 ## Sicherheit in drei Sätzen
 
-Der Browser prüft Eingaben nur für gute Fehlermeldungen. Die eigentliche Grenze sind die [Firestore-Regeln](firestore.rules): Sie binden zusammengehörige Schreibvorgänge aneinander, sodass ein Job nur aus einer echten Zusage entstehen kann und niemand einen Status, einen Preis oder einen Zähler frei setzen kann. Die genaue Adresse eines Auftrags liegt in einem eigenen, privaten Dokument und erreicht den Anbieter erst mit der Zusage.
+Der Browser sendet für Entscheidungen nur die Aktion, Dokument-IDs und nötige Eingaben wie den Preis. Die Callable Function `workflow` prüft Anmeldung, Rolle und Eigentum und ändert zusammengehörige Dokumente atomar. [Firestore-Regeln](firestore.rules) verbieten direkte Client-Schreibzugriffe auf Jobs, Angebotsentscheidungen, Anfrage- und Auftragsstatus sowie Angebotszähler; Inhalt und Fotos bleiben entsprechend ihrer Berechtigungen bearbeitbar.
+
+Die Function läuft in `europe-west3` mit Node.js 22. Details zu Betrieb und Umstellung stehen in [docs/cloud-functions.md](docs/cloud-functions.md).
 
 Regeln und Indizes ausrollen:
 
 ```bash
-firebase deploy --only firestore:rules,firestore:indexes
+firebase deploy --only functions,firestore:rules,firestore:indexes
 ```
 
 ## Vor dem Livegang

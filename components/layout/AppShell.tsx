@@ -15,8 +15,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       {withNav && user && <Navbar role={user.role} userName={user.displayName || user.email} />}
-      {/* Keyed on the path so each page arrives with the same short fade-up. */}
-      <div key={pathname} className={`page-enter ${withNav ? "app-content" : ""}`}>
+      <div className={withNav ? "app-content" : ""}>
         <ProtectedRoute>{children}</ProtectedRoute>
       </div>
     </>

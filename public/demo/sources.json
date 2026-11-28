@@ -1,0 +1,13 @@
+{
+  "description": "Illustrative demo photographs downloaded from Unsplash on 2026-11-28; not evidence of actual jobs.",
+  "sources": {
+    "moving.jpg": "https://images.unsplash.com/photo-1600518464441-9154a4dea21b?w=1000&q=80",
+    "cleaning.jpg": "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=1000&q=80",
+    "furniture.jpg": "https://images.unsplash.com/photo-1558997519-83ea9252edf8?w=1000&q=80",
+    "painting.jpg": "https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=1000&q=80",
+    "garden.jpg": "https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=1000&q=80",
+    "car.jpg": "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1000&q=80",
+    "everyday.jpg": "https://images.unsplash.com/photo-1542838132-92c53300491e?w=1000&q=80",
+    "tech.jpg": "https://images.unsplash.com/photo-1518770660439-4636190af475?w=1000&q=80"
+  }
+}

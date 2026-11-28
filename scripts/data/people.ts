@@ -2,9 +2,8 @@
  * Demo accounts.
  *
  * IDs are readable and prefixed so seeded users are obvious in the console and
- * trivially distinguishable from real Firebase Auth UIDs. These documents have
- * no auth account behind them: they exist to populate lists, and a real sign-up
- * always creates its own `users/{uid}`.
+ * trivially distinguishable from real Firebase Auth UIDs. The seed creates
+ * matching Firebase Auth accounts unless --no-auth is passed.
  */
 
 export interface PersonSeed {
