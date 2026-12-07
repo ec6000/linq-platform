@@ -1,19 +1,5 @@
 @import "tailwindcss";
 
-.linq-map-marker { background: transparent; border: 0; }
-.linq-map-pin {
-  display: block;
-  width: 24px;
-  height: 24px;
-  margin: 2px;
-  border: 2px solid white;
-  border-radius: 50% 50% 50% 0;
-  background: var(--primary);
-  box-shadow: 0 2px 6px #0003;
-  transform: rotate(-45deg);
-}
-.linq-map-pin[data-selected="true"] { background: var(--accent); transform: rotate(-45deg) scale(1.2); }
-
 /* ==========================================================================
    LiNQ Design System
    Spirit: maximal aufgeraeumt, mit einem Funken eigener Stil.
@@ -26,8 +12,8 @@
   --background: #ffffff;
   --surface: #ffffff;
   --muted: #f7f8fa;          /* quiet section bands, sunken fills           */
-  --secondary: #e8ebf1;      /* hairlines + soft neutral fills              */
-  --line: #eef1f5;           /* the quietest divider                        */
+  --secondary: #dce1e9;      /* hairlines + soft neutral fills              */
+  --line: #e5e9ef;           /* the quietest divider                        */
 
   /* ---- Ink --------------------------------------------------------------- */
   --text: #0c1424;           /* near-black with a drop of navy              */
@@ -80,8 +66,8 @@
   --muted-rgb: 247 248 250;
 
   /* Hairlines that darken on hover, pre-blended against white. */
-  --line-hover: #ccd2dc;
-  --line-primary: #b8c2d0;
+  --line-hover: #bfc7d3;
+  --line-primary: #a7b3c4;
 
   /* ---- Layout ------------------------------------------------------------ */
   --page-max: 1280px;
@@ -106,7 +92,6 @@
   --color-success: var(--success);
 
   --font-sans: var(--font-ui), ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-  --font-display: var(--font-display), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
 
   --radius-xs: var(--radius-xs);
@@ -248,11 +233,11 @@
 
   /* ---- Typography -------------------------------------------------------- */
 
-  /* The brand voice. Reserved for the logo and headline moments. */
+  /* Headline moments. Set in the UI face; the brand face belongs to the logo alone. */
   .display {
-    font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-ui), ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
     font-weight: 600;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.022em;
     line-height: 1.06;
   }
 

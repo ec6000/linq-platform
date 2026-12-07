@@ -3,6 +3,13 @@ import type { NextConfig } from "next"
 const nextConfig: NextConfig = {
   poweredByHeader: false,
 
+  env: {
+    // The Maps JavaScript API runs in the browser, so its key has to reach the
+    // client bundle. MAPS_API_KEY is the name used in .env.local; an explicitly
+    // set NEXT_PUBLIC_GOOGLE_MAPS_API_KEY (also "", as in the browser tests) wins.
+    NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? process.env.MAPS_API_KEY ?? "",
+  },
+
   images: {
     // Seed photos. Provider image URLs render unoptimized, so the optimizer
     // never becomes an open proxy for arbitrary hosts.

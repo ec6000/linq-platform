@@ -28,8 +28,8 @@ pnpm dev
 | Variable | Verwendung |
 | --- | --- |
 | `NEXT_PUBLIC_FIREBASE_*` | Firebase-Web-App mit Auth (E-Mail, Google) und Firestore |
-| `GEOAPIFY_API_KEY` | Nur auf dem Server: Adressvorschläge für Köln und Kartenkacheln für beide Rollen |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Optional. Aktiviert Google Maps anstelle der Geoapify-Karte |
+| `GEOAPIFY_API_KEY` | Nur auf dem Server: Adressvorschläge für Köln |
+| `MAPS_API_KEY` | Google Maps JavaScript API für alle Karten. Landet über `next.config.ts` im Browser-Bundle, also auf eure Domains beschränken |
 | `NEXT_PUBLIC_SITE_URL` | Öffentliche Basis-URL für SEO |
 | `NEXT_PUBLIC_FIREBASE_EMULATOR` | `true` verbindet die App mit dem lokalen Emulator statt mit der Cloud |
 
@@ -62,7 +62,7 @@ pnpm test:browser  # Desktop/Mobil, startet lokale Emulatoren und lädt Demo-See
 
 | Verzeichnis | Verantwortung |
 | --- | --- |
-| `app/` | Routen, Layouts, das Designsystem (`globals.css`) und der Geoapify-Endpunkt |
+| `app/` | Routen, Layouts, das Designsystem (`globals.css`) und der Geoapify-Endpunkt für Adressvorschläge |
 | `components/` | Darstellung und Formularzustand |
 | `lib/data/` | Inhalt speichern und typisierte Befehle an Cloud Functions senden |
 | `functions/src/` | Serverseitige Entscheidungen, Job-Erzeugung, Zähler und Statusübergänge |

@@ -22,9 +22,9 @@ export default function DatenschutzPage() {
       <section>
         <h2>Dienste, die wir nutzen</h2>
         <p>
-          Google Firebase (Anmeldung und Datenbank), Geoapify (Adressvorschläge und Kartenansicht) und, falls
-          aktiviert, Google Maps für die Kartenansicht. Geoapify erhält über unseren Server den eingegebenen Suchtext
-          beziehungsweise die angeforderten Kartenausschnitte. Schriften werden von uns selbst ausgeliefert. Es gibt keine
+          Google Firebase (Anmeldung und Datenbank), Geoapify (Adressvorschläge) und Google Maps
+          (Kartenansicht). Geoapify erhält über unseren Server den eingegebenen Suchtext. Google Maps wird erst beim Öffnen
+          einer Karte direkt von Google geladen. Schriften werden von uns selbst ausgeliefert. Es gibt keine
           Werbung und kein Tracking.
         </p>
       </section>

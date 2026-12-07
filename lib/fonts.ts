@@ -1,13 +1,12 @@
 import { Expletus_Sans, Inter } from "next/font/google"
 
 /**
- * Display / Brand face.
- * Carries the LiNQ signature: the logo and the big editorial headlines.
- * Used sparingly – everything else runs on the neutral UI face.
+ * Brand face. Used only for the LiNQ wordmark (components/brand/Logo.tsx);
+ * every heading and all other text run on the UI face.
  */
 export const expletus = Expletus_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: "700",
   display: "swap",
   variable: "--font-display",
 })

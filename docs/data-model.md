@@ -163,13 +163,10 @@ URLs stehen aber nur in Dokumenten, die die Regeln ohnehin schützen.
 
 ## Karten
 
-`components/map/PinMap.tsx` ist der gemeinsame Karteneinstieg. Ohne optionalen
-Google-Schlüssel zeigt Leaflet die Geoapify-Karte über den Server-Endpunkt
-`/api/geoapify/tiles/{z}/{x}/{y}`. Er nutzt denselben `GEOAPIFY_API_KEY` wie die
-Ortssuche; der Schlüssel bleibt auf dem Server. Kacheln werden gecacht,
-Parameter geprüft und Anfragen pro Client begrenzt. Bei Ladefehlern gibt es eine
-erneute Ladeoption. `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` aktiviert alternativ die
-bisherige Google-Karte. Beide Varianten werden an vier Stellen benutzt:
+`components/map/PinMap.tsx` ist der gemeinsame Karteneinstieg und zeigt alle
+Karten über die Google Maps JavaScript API (`MAPS_API_KEY`, über `next.config.ts` an den Browser weitergereicht).
+Fehlt der Schlüssel oder lädt das Skript nicht, verweist die Karte auf die
+Listenansicht. Die Karte wird an vier Stellen benutzt:
 
 - **Service-Suche** (Kunde): Services als Pins. Der gewählte Service zeigt seinen
   Einsatzradius als Kreis.

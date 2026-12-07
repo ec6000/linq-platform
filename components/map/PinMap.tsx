@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import dynamic from "next/dynamic"
 import { useGoogleMaps } from "@/lib/hooks/useGoogleMaps"
 
 export interface MapPin {
@@ -37,10 +36,6 @@ export interface PinMapProps {
 }
 
 const KOELN: LatLng = { lat: 50.9375, lng: 6.9603 }
-const GeoapifyMap = dynamic(() => import("@/components/map/GeoapifyMap"), {
-  ssr: false,
-  loading: () => <div className="flex h-full min-h-40 items-center justify-center text-[13px] text-text/40">Karte wird geladen…</div>,
-})
 
 // Google Maps needs resolved colours rather than CSS var() expressions.
 function mapColors() {
@@ -51,38 +46,49 @@ function mapColors() {
   }
 }
 
-// The city drops back to a quiet base map so the pins carry the colour.
+// The base map is built from the design tokens in app/globals.css and kept
+// deliberately sparse: no road numbers, no building blocks, no boundaries, few
+// labels. Pins (--primary / --accent) are the only strong colour on it.
 const MAP_STYLE: google.maps.MapTypeStyle[] = [
-  { elementType: "geometry", stylers: [{ color: "#f4f6f9" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#ffffff" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#8a94a6" }] },
+  // Land and built-up areas share one flat tone: --muted
+  { elementType: "geometry", stylers: [{ color: "#f7f8fa" }] },
+  { featureType: "landscape.man_made", elementType: "geometry", stylers: [{ color: "#f7f8fa" }] },
   { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
-  { featureType: "administrative", elementType: "geometry.stroke", stylers: [{ color: "#dfe4ec" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#ffffff" }, { weight: 3 }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#a5b0bf" }] },
+
+  // Only city and district names, quiet; boundaries and neighbourhoods off
+  { featureType: "administrative", elementType: "geometry", stylers: [{ visibility: "off" }] },
   { featureType: "administrative.land_parcel", stylers: [{ visibility: "off" }] },
-  { featureType: "road", elementType: "geometry", stylers: [{ color: "#ffffff" }] },
-  { featureType: "road", elementType: "labels", stylers: [{ visibility: "simplified" }] },
-  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#eef1f6" }] },
-  { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: "#e2e7f0" }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ color: "#dcecf7" }] },
-  { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: "#9dbdd4" }] },
+  { featureType: "administrative.neighborhood", stylers: [{ visibility: "off" }] },
+  { featureType: "administrative.locality", elementType: "labels.text.fill", stylers: [{ color: "#5b6e87" }] },
+
+  // Roads: white lines without labels or number shields; motorways a touch darker
+  { featureType: "road", elementType: "labels", stylers: [{ visibility: "off" }] },
+  { featureType: "road", elementType: "geometry.stroke", stylers: [{ visibility: "off" }] },
+  { featureType: "road.local", elementType: "geometry.fill", stylers: [{ color: "#ffffff" }] },
+  { featureType: "road.arterial", elementType: "geometry.fill", stylers: [{ color: "#ffffff" }] },
+  { featureType: "road.highway", elementType: "geometry.fill", stylers: [{ color: "#e8ebf1" }] },
+
+  // Water: --accent at 18 %, no labels
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#d7f2fd" }] },
+  { featureType: "water", elementType: "labels", stylers: [{ visibility: "off" }] },
+
+  // Everything else off; parks stay as a faint --success tint
   { featureType: "poi", stylers: [{ visibility: "off" }] },
-  { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#e6eee4" }, { visibility: "on" }] },
+  { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#edf7f2" }, { visibility: "on" }] },
   { featureType: "transit", stylers: [{ visibility: "off" }] },
 ]
 
 const PIN_PATH =
   "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"
 
-/**
- * Reuses the server-side Geoapify configuration when no optional Google key
- * is configured. Both renderers use the same pins, selection and radius data.
- */
+/** Every map in the app, rendered with the Google Maps JavaScript API. */
 export default function PinMap({ className = "", ...props }: PinMapProps) {
-  const googleEnabled = Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY)
-  const { ready, error } = useGoogleMaps(googleEnabled)
+  const { ready, error } = useGoogleMaps()
   return (
     <div className={`relative isolate overflow-hidden bg-muted ${className}`}>
-      {!googleEnabled ? <GeoapifyMap {...props} /> : ready ? (
+      {ready ? (
         <MapCanvas {...props} />
       ) : (
         <div className="flex h-full min-h-40 items-center justify-center px-6 text-center">
@@ -116,6 +122,7 @@ function MapCanvas({ pins, selectedId = null, onSelect, origin = null, circles =
       streetViewControl: false,
       fullscreenControl: false,
       clickableIcons: false,
+      gestureHandling: "cooperative",
       zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM },
     })
     mapRef.current = map
@@ -268,5 +275,5 @@ function MapCanvas({ pins, selectedId = null, onSelect, origin = null, circles =
     if (map && pin) map.panTo({ lat: pin.lat, lng: pin.lng })
   }, [selectedId])
 
-  return <div ref={elementRef} className="absolute inset-0" />
+  return <div ref={elementRef} role="region" aria-label="Karte der Standorte" className="absolute inset-0" />
 }
